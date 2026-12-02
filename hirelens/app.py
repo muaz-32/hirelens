@@ -1,12 +1,14 @@
 """FastAPI app: JSON API plus the static single-page UI.
 
 Privacy: uploaded files are read into memory, analysed and dropped with the request. Nothing
-is written to disk, and resume text is never logged or cached.
+is written to disk, and resume text is never logged or cached. (Only the three built-in sample
+reports are kept in memory, see analyze_sample.)
 """
 
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -31,6 +33,14 @@ settings = get_settings()
 budget = DailyBudget(settings.daily_llm_budget)
 limiter = RateLimiter(settings.rate_per_minute, settings.rate_per_day)
 _engine: HireLens | None = None
+# Sample reports are computed once per process and replayed: sample clicks are instant, don't
+# count against the rate limit and don't spend free-tier LLM quota. Samples hold no user data.
+_sample_reports: dict[str, Report] = {}
+_sample_locks = {sid: threading.Lock() for sid in SAMPLES}
+SAMPLE_CACHE_NOTICE = (
+    "This sample's report was computed once and saved, so it loads instantly and doesn't count "
+    "against the rate limit. The trace shows that first run."
+)
 
 
 def engine() -> HireLens:
@@ -127,14 +137,33 @@ def sample_pdf(sample_id: str) -> Response:
     return Response(sample.pdf(), media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{sample_id}-resume.pdf"'})
 
 
+def _replay(report: Report) -> Report:
+    return report.model_copy(update={"from_cache": True, "notices": [*report.notices, SAMPLE_CACHE_NOTICE]})
+
+
+def _cacheable(report: Report) -> bool:
+    """In live mode, don't keep a report that fell back to the mock (e.g. a provider 429): retry later."""
+    if report.mode == "demo":
+        return True
+    return not any(s.kind == "llm" and s.provider == "mock" for s in report.trace.steps)
+
+
 @app.post("/api/analyze/sample/{sample_id}", response_model=Report)
 def analyze_sample(sample_id: str, request: Request) -> Report:
     sample = SAMPLES.get(sample_id)
     if not sample:
         raise HTTPException(404, "Unknown sample.")
-    _rate_limit(request)
-    resume = ResumeInput(pdf=sample.pdf()) if sample.is_pdf else ResumeInput(text=sample.resume_text)
-    return _run(sample.job, resume)
+    if (saved := _sample_reports.get(sample_id)) is not None:
+        return _replay(saved)
+    with _sample_locks[sample_id]:  # concurrent first clicks compute it once
+        if (saved := _sample_reports.get(sample_id)) is not None:
+            return _replay(saved)
+        _rate_limit(request)
+        resume = ResumeInput(pdf=sample.pdf()) if sample.is_pdf else ResumeInput(text=sample.resume_text)
+        report = _run(sample.job, resume)
+        if _cacheable(report):
+            _sample_reports[sample_id] = report
+        return report
 
 
 @app.post("/api/analyze", response_model=Report)

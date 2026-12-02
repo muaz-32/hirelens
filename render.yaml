@@ -1,0 +1,16 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repo.
+# Free instance: 512 MB RAM, sleeps after 15 min idle (first request then takes ~1 min).
+services:
+  - type: web
+    name: hirelens
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Optional free keys. Leave them unset and the app runs in demo mode.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

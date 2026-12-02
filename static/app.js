@@ -147,7 +147,7 @@ async function submit(request, label) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || data.detail || `Request failed (${res.status})`);
     render(data);
-    setStatus(`Done in ${fmtMs(data.trace.totals.latency_ms)}.`);
+    setStatus(data.from_cache ? "Loaded the saved sample report." : `Done in ${fmtMs(data.trace.totals.latency_ms)}.`);
     $("results").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   } catch (err) {
     setStatus(err.message || String(err), true);

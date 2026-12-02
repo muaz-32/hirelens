@@ -211,3 +211,4 @@ class Report(BaseModel):
     candidate: CandidateSummary
     trace: Trace
     notices: list[str]
+    from_cache: bool = False  # True when a sample's saved report is replayed (see app.analyze_sample)

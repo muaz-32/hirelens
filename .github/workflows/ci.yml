@@ -62,8 +62,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker build -t hirelens .
-      - name: Smoke test the image
+      - name: Smoke test the image (on the port Render sets)
         run: |
-          docker run -d -p 7860:7860 --name hl hirelens
-          for i in $(seq 1 30); do curl -fs localhost:7860/api/health && break; sleep 2; done
-          curl -fs -X POST localhost:7860/api/analyze/sample/injected | python -c "import json,sys; r=json.load(sys.stdin); assert r['security']['verdict']=='injection'; print(r['score']['overall'])"
+          docker run -d -p 10000:10000 -e PORT=10000 --name hl hirelens
+          for i in $(seq 1 30); do curl -fs localhost:10000/api/health && break; sleep 2; done
+          curl -fs -X POST localhost:10000/api/analyze/sample/injected | python -c "import json,sys; r=json.load(sys.stdin); assert r['security']['verdict']=='injection'; print(r['score']['overall'])"

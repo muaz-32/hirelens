@@ -1,14 +1,3 @@
----
-title: HireLens
-emoji: 🔍
-colorFrom: indigo
-colorTo: purple
-sdk: docker
-app_port: 7860
-pinned: false
-short_description: Resume-job matcher that catches prompt injection
----
-
 # HireLens
 
 **A resume ↔ job-description matcher that also catches resumes trying to trick the AI reading them.**
@@ -147,13 +136,17 @@ python -m evals.run --split test
 
 `build_dataset` regenerates `evals/data/` deterministically (CI checks that it matches the committed files). `tune` grid-searches thresholds on the dev split and writes `hirelens/tuned_params.json`. `run` writes `evals/results/results_<split>.{json,md}`. Add `--live` to `run` to evaluate real models; it uses about 6 calls per report on your free quota.
 
-## Deploy to Hugging Face Spaces (free)
+## Deploy to Render (free)
 
-1. Create a Space at https://huggingface.co/new-space, choose **Docker** as the SDK, and pick the free CPU hardware.
-2. Push this repository to the Space's git remote. The YAML block at the top of this README is the Space config (`sdk: docker`, `app_port: 7860`).
-3. Optional: under *Settings → Variables and secrets*, add `GROQ_API_KEY` and `GEMINI_API_KEY` as **secrets**. Without them the Space runs in demo mode.
+Render's free web service runs the Docker image as is. HireLens uses about 380 MB of the 512 MB it allows.
 
-The Dockerfile bakes the embedding model into the image, so the container starts without downloading anything. It also runs anywhere else:
+1. Sign in at https://render.com with GitHub.
+2. Click **New → Blueprint** and pick this repository. `render.yaml` sets up a free Docker web service with `/api/health` as its health check.
+3. Optional: when Render asks for `GROQ_API_KEY` and `GEMINI_API_KEY`, paste your free keys. Leave them empty to run in demo mode.
+
+Every push to `main` redeploys. Free services sleep after 15 minutes without traffic, and the next visitor waits about a minute while it starts. The three samples are computed once per start and then served from memory, so clicking them is instant and doesn't count against the rate limit.
+
+The Dockerfile bakes the embedding model into the image, so the container starts without downloading anything. It listens on `$PORT` (default 7860) and runs anywhere else too:
 
 ```bash
 docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
@@ -165,10 +158,11 @@ docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
 |---|---|---|
 | `GROQ_API_KEY`, `GEMINI_API_KEY` | unset | Free-tier keys. No keys means demo mode. |
 | `HIRELENS_DEMO` | `0` | `1` forces demo mode even when keys are set. |
-| `HIRELENS_RATE_PER_MINUTE` / `_PER_DAY` | 6 / 60 | Per-IP analysis limits. |
+| `HIRELENS_RATE_PER_MINUTE` / `_PER_DAY` | 6 / 60 | Per-IP analysis limits. Replayed sample reports don't count. |
 | `HIRELENS_DAILY_LLM_BUDGET` | 900 | Global real-LLM calls per UTC day. After that, demo mode. |
 | `HIRELENS_MAX_UPLOAD_BYTES` / `_MAX_PAGES` / `_MAX_CHARS` | 2 MB / 4 / 30,000 | Input limits. |
-| `HIRELENS_TRUST_PROXY` | `0` (`1` in Docker) | Read the client IP from `X-Forwarded-For` (needed behind the Spaces proxy). |
+| `HIRELENS_TRUST_PROXY` | `0` (`1` in Docker) | Read the client IP from `X-Forwarded-For` (needed behind Render's proxy). |
+| `PORT` | 7860 | Port the Docker image listens on. Render sets it. |
 | `HIRELENS_MODEL_DIR` | fastembed default | Where the embedding model lives. |
 
 ## Project layout
@@ -189,7 +183,7 @@ hirelens/
   app.py                FastAPI app, rate limits, upload limits
 static/                 single-page UI (vanilla JS, light/dark, mobile)
 evals/                  dataset builder, tuner, runner, data, results
-tests/                  48 offline tests
+tests/                  50 offline tests
 ```
 
 ## Limitations

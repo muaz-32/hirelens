@@ -1,4 +1,5 @@
-# Hugging Face Spaces (Docker SDK). Also runs anywhere: docker run -p 7860:7860 hirelens
+# Runs on Render (render.yaml) or anywhere: docker run -p 7860:7860 hirelens
+# Listens on $PORT when the platform sets it (Render does), else 7860.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -6,9 +7,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     HIRELENS_MODEL_DIR=/app/models \
     HIRELENS_TRUST_PROXY=1 \
+    PORT=7860 \
     HF_HUB_DISABLE_TELEMETRY=1
 
-# Spaces run containers as uid 1000
+# Non-root user
 RUN useradd --create-home --uid 1000 user
 WORKDIR /app
 
@@ -24,5 +26,5 @@ COPY --chown=user:user static ./static
 
 USER user
 EXPOSE 7860
-HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/api/health')"
-CMD ["uvicorn", "hirelens.app:app", "--host", "0.0.0.0", "--port", "7860"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/api/health')"
+CMD ["sh", "-c", "exec uvicorn hirelens.app:app --host 0.0.0.0 --port \"$PORT\""]
