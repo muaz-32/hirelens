@@ -39,7 +39,9 @@ def strict_schema(model: type[BaseModel]) -> dict:
         if isinstance(node, dict):
             if "$ref" in node:
                 return walk(defs[node["$ref"].split("/")[-1]])
-            out = {k: walk(v) for k, v in node.items() if k not in _DROP_KEYS}
+            # Drop schema *keywords* such as "title", but never a property that happens to share
+            # the name (JobExtraction has a real "title" field).
+            out = {k: ({pk: walk(pv) for pk, pv in v.items()} if k == "properties" else walk(v)) for k, v in node.items() if k not in _DROP_KEYS}
             if out.get("type") == "object" and "properties" in out:
                 out["required"] = list(out["properties"])
                 out["additionalProperties"] = False

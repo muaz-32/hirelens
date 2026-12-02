@@ -5,7 +5,7 @@ import pytest
 from hirelens.llm.base import LLMResponse
 from hirelens.llm.router import LLMRouter
 from hirelens.llm.structured import StructuredOutputError, call_structured, repair_json, strict_schema
-from hirelens.schemas import JobExtraction, NaiveJudgement
+from hirelens.schemas import BulletSet, InjectionJudgement, JobExtraction, NaiveJudgement, ResumeExtraction
 
 
 class Scripted:
@@ -32,6 +32,11 @@ def test_strict_schema_is_closed_and_inlined():
     assert s["additionalProperties"] is False and set(s["required"]) == set(s["properties"])
     item = s["properties"]["requirements"]["items"]
     assert item["additionalProperties"] is False and "maxLength" not in json.dumps(s)
+    # every field the Pydantic model requires is in the schema sent to the provider
+    for model in (JobExtraction, ResumeExtraction, InjectionJudgement, BulletSet, NaiveJudgement):
+        sch = strict_schema(model)
+        assert set(sch["properties"]) == set(model.model_fields), model.__name__
+    assert "title" in s["properties"] and "title" not in s  # the field stays, the keyword goes
 
 
 def test_local_repair_counts_without_extra_call():
