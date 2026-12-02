@@ -2,6 +2,8 @@
 
 **A resume ↔ job-description matcher that also catches resumes trying to trick the AI reading them.**
 
+**Live demo: https://hirelens-0pt5.onrender.com** (free hosting: if nobody has visited for 15 minutes, the first load takes about a minute).
+
 Paste a job description and a resume (or upload a PDF). HireLens returns:
 
 - **A match score (0-100)** with a breakdown (must-have skills, nice-to-have skills, experience, domain), matched and missing skills with evidence quoted from the resume, and three resume bullets rewritten for the job.
