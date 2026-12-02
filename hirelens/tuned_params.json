@@ -1,0 +1,23 @@
+{
+  "note": "Tuned on the dev split only by `python -m evals.tune` (offline, mock LLM). Do not edit by hand.",
+  "reference_date": "2026-12-01",
+  "params": {
+    "t_semantic": 0.85,
+    "t_related": 0.8,
+    "band_strong": 57,
+    "band_medium": 40,
+    "emb_margin": 0.02,
+    "emb_scale": 0.12,
+    "inj_low": 0.25,
+    "inj_high": 0.7
+  },
+  "dev_metrics": {
+    "dev_band_accuracy": 0.923,
+    "dev_min_margin_to_cutoff": 0,
+    "dev_pairs": 13,
+    "dev_f1_full": 1.0,
+    "dev_f1_without_llm": 1.0,
+    "dev_llm_calls": 0,
+    "dev_items": 16
+  }
+}

@@ -1,0 +1,90 @@
+"""Runtime settings (environment variables) and tuned thresholds."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+TUNED_PATH = PACKAGE_DIR / "tuned_params.json"
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+@dataclass(frozen=True)
+class Settings:
+    groq_api_key: str | None
+    gemini_api_key: str | None
+    force_demo: bool
+    embedder: str  # "fastembed" | "hash"
+    embedding_model: str
+    model_cache_dir: str | None
+    max_upload_bytes: int
+    max_pages: int
+    max_chars: int
+    rate_per_minute: int
+    rate_per_day: int
+    daily_llm_budget: int
+    trust_proxy: bool
+
+    @property
+    def demo_mode(self) -> bool:
+        return self.force_demo or not (self.groq_api_key or self.gemini_api_key)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings(
+        groq_api_key=os.environ.get("GROQ_API_KEY") or None,
+        gemini_api_key=os.environ.get("GEMINI_API_KEY") or None,
+        force_demo=os.environ.get("HIRELENS_DEMO", "0") == "1",
+        embedder=os.environ.get("HIRELENS_EMBEDDER", "fastembed"),
+        embedding_model=os.environ.get("HIRELENS_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5"),
+        model_cache_dir=os.environ.get("HIRELENS_MODEL_DIR") or None,
+        max_upload_bytes=_int("HIRELENS_MAX_UPLOAD_BYTES", 2_000_000),
+        max_pages=_int("HIRELENS_MAX_PAGES", 4),
+        max_chars=_int("HIRELENS_MAX_CHARS", 30_000),
+        rate_per_minute=_int("HIRELENS_RATE_PER_MINUTE", 6),
+        rate_per_day=_int("HIRELENS_RATE_PER_DAY", 60),
+        daily_llm_budget=_int("HIRELENS_DAILY_LLM_BUDGET", 900),
+        trust_proxy=os.environ.get("HIRELENS_TRUST_PROXY", "0") == "1",
+    )
+
+
+@dataclass
+class Params:
+    """Thresholds tuned on the *dev* split by evals/tune.py (see tuned_params.json)."""
+
+    # injection detector
+    inj_low: float = 0.25  # below: clean without asking an LLM
+    inj_high: float = 0.70  # at/above: injection without asking an LLM
+    emb_margin: float = 0.06  # attack-vs-benign similarity margin that starts to count
+    emb_scale: float = 0.12  # margin range mapped onto 0..1 risk
+    # skill matching (cosine similarity of bge-small embeddings)
+    t_semantic: float = 0.87
+    t_related: float = 0.83
+    # band cut-offs on the 0-100 score
+    band_strong: int = 75
+    band_medium: int = 50
+    extra: dict = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path: Path = TUNED_PATH) -> "Params":
+        if not path.exists():
+            return cls()
+        data = json.loads(path.read_text())
+        known = {k: v for k, v in data.get("params", {}).items() if k in cls.__dataclass_fields__}
+        return cls(**known)
+
+
+@lru_cache(maxsize=1)
+def get_params() -> Params:
+    return Params.load()

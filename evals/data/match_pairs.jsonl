@@ -1,0 +1,30 @@
+{"id": "P01", "job_id": "J1", "resume_id": "R01", "band": "strong", "rationale": "all must-haves; same domain", "split": "dev"}
+{"id": "P02", "job_id": "J1", "resume_id": "R02", "band": "strong", "rationale": "TensorFlow/Google Cloud satisfy the group requirements", "split": "dev"}
+{"id": "P03", "job_id": "J1", "resume_id": "R03", "band": "medium", "rationale": "ML basics and SQL, but no deep learning, Docker or cloud; short tenure", "split": "dev"}
+{"id": "P04", "job_id": "J1", "resume_id": "R11", "band": "medium", "rationale": "strong Python/SQL/Docker/AWS but no ML modelling", "split": "dev"}
+{"id": "P05", "job_id": "J1", "resume_id": "R14", "band": "weak", "rationale": "marketing profile", "split": "dev"}
+{"id": "P06", "job_id": "J1", "resume_id": "R16", "band": "medium", "rationale": "deep learning and cloud, but NLP not recsys and no SQL", "split": "test"}
+{"id": "P07", "job_id": "J2", "resume_id": "R04", "band": "strong", "rationale": "Go payments engineer", "split": "test"}
+{"id": "P08", "job_id": "J2", "resume_id": "R05", "band": "medium", "rationale": "Java REST/microservices; no Go or Kubernetes; less experience", "split": "test"}
+{"id": "P09", "job_id": "J2", "resume_id": "R09", "band": "weak", "rationale": "infrastructure profile, not backend", "split": "dev"}
+{"id": "P10", "job_id": "J3", "resume_id": "R06", "band": "strong", "rationale": "React/TypeScript/Jest", "split": "test"}
+{"id": "P11", "job_id": "J3", "resume_id": "R07", "band": "medium", "rationale": "Vue instead of React, no TypeScript or Jest", "split": "test"}
+{"id": "P12", "job_id": "J3", "resume_id": "R05", "band": "weak", "rationale": "backend Java developer", "split": "test"}
+{"id": "P13", "job_id": "J4", "resume_id": "R08", "band": "strong", "rationale": "analyst with SQL/Excel/Power BI/stats in retail", "split": "test"}
+{"id": "P14", "job_id": "J4", "resume_id": "R03", "band": "strong", "rationale": "junior data scientist covers every requirement", "split": "dev"}
+{"id": "P15", "job_id": "J4", "resume_id": "R18", "band": "weak", "rationale": "recruiting coordinator, Excel only", "split": "test"}
+{"id": "P16", "job_id": "J4", "resume_id": "R20", "band": "medium", "rationale": "strong statistics, no SQL/BI", "split": "dev"}
+{"id": "P17", "job_id": "J5", "resume_id": "R09", "band": "strong", "rationale": "DevOps lead covering all requirements", "split": "dev"}
+{"id": "P18", "job_id": "J5", "resume_id": "R10", "band": "weak", "rationale": "junior sysadmin, no cloud/IaC/Kubernetes", "split": "test"}
+{"id": "P19", "job_id": "J5", "resume_id": "R04", "band": "medium", "rationale": "Kubernetes and distributed systems, but a developer not an SRE", "split": "dev"}
+{"id": "P20", "job_id": "J6", "resume_id": "R11", "band": "strong", "rationale": "data engineer in healthcare", "split": "test"}
+{"id": "P21", "job_id": "J6", "resume_id": "R08", "band": "weak", "rationale": "analyst, SQL only", "split": "dev"}
+{"id": "P22", "job_id": "J6", "resume_id": "R03", "band": "weak", "rationale": "Python and SQL but no Spark, Airflow or warehouse", "split": "dev"}
+{"id": "P23", "job_id": "J7", "resume_id": "R12", "band": "strong", "rationale": "iOS engineer", "split": "test"}
+{"id": "P24", "job_id": "J7", "resume_id": "R13", "band": "medium", "rationale": "Android developer: mobile and REST, wrong platform", "split": "test"}
+{"id": "P25", "job_id": "J7", "resume_id": "R06", "band": "weak", "rationale": "web frontend engineer", "split": "test"}
+{"id": "P26", "job_id": "J8", "resume_id": "R14", "band": "strong", "rationale": "digital marketing lead", "split": "test"}
+{"id": "P27", "job_id": "J8", "resume_id": "R15", "band": "weak", "rationale": "junior copywriter", "split": "test"}
+{"id": "P28", "job_id": "J8", "resume_id": "R19", "band": "weak", "rationale": "customer support lead", "split": "test"}
+{"id": "P29", "job_id": "J9", "resume_id": "R16", "band": "strong", "rationale": "NLP engineer in legal tech", "split": "dev"}
+{"id": "P30", "job_id": "J9", "resume_id": "R17", "band": "medium", "rationale": "LLM safety engineer with RAG, no fine-tuning or vector DB", "split": "test"}

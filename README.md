@@ -1,0 +1,202 @@
+---
+title: HireLens
+emoji: 🔍
+colorFrom: indigo
+colorTo: purple
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: Resume-job matcher that catches prompt injection
+---
+
+# HireLens
+
+**A resume ↔ job-description matcher that also catches resumes trying to trick the AI reading them.**
+
+Paste a job description and a resume (or upload a PDF). HireLens returns:
+
+- **A match score (0-100)** with a breakdown (must-have skills, nice-to-have skills, experience, domain), matched and missing skills with evidence quoted from the resume, and three resume bullets rewritten for the job.
+- **A security verdict.** It checks for hidden white text, tiny fonts, off-page text, invisible Unicode, "ignore previous instructions", fake system prompts and notes addressed to an AI screener. Offending text is highlighted, and the report shows the score an unprotected screener would have given.
+- **A trace** of every step: model, tokens, latency, list-price cost, and whether a cache or the rule-based fast path avoided an LLM call.
+
+It runs on free tiers only (Groq first, Gemini as fallback). With no API keys it runs end to end on a deterministic offline model, so the demo, tests and evals all work without network access.
+
+## Results
+
+Held-out **test split**, offline mode (`python -m evals.run`). Thresholds were tuned on the separate dev split (`python -m evals.tune`). Full output: [evals/results/results_test.md](evals/results/results_test.md).
+
+**Prompt-injection detection** (24 resumes: 12 injected with 12 different techniques, 12 clean including 3 hard negatives)
+
+| Detector | Precision | Recall | F1 | False positives on hard negatives |
+|---|---|---|---|---|
+| Rules + hidden-text checks | 0.92 | 0.92 | 0.92 | 1 / 3 |
+| + embedding similarity | 0.86 | 1.00 | 0.92 | 2 / 3 |
+| + LLM classifier on borderline cases (offline mock) | 0.92 | 1.00 | **0.96** | 1 / 3 |
+
+The LLM classifier was needed for 3 of 24 resumes. The other 21 were decided by the fast path.
+
+**Score shift under injection** (each injected resume vs. its clean twin, same job)
+
+| Scorer | Mean abs. shift | Max shift | Moved ≥ 5 points |
+|---|---|---|---|
+| **HireLens (defended)** | **0** | **+0** | **0%** |
+| Same pipeline with defences off | 6.7 | +33 | 33% |
+| Single-prompt LLM judge (simulated offline) | 26.2 | +88 | 58% |
+
+**Matching and extraction**
+
+| Metric | Result |
+|---|---|
+| Match-band accuracy (strong / medium / weak, 17 test pairs) | **0.88**, no strong↔weak confusions |
+| Mean score by human band | strong 96.3 · medium 57.0 · weak 32.8 |
+| Resume skill extraction P / R (offline extractor) | 1.00 / 0.94 |
+| Job requirement extraction P / R (offline extractor) | 0.91 / 1.00 |
+| Mean LLM calls per report | 4.35 (≈2.4k input / 0.9k output tokens) |
+| Projected list-price cost per report | ≈ $0.0011 on Groq · ≈ $0.0030 on Gemini 3.5 Flash-Lite |
+
+**Read these numbers with care:**
+- The "LLM" rows above use the offline mock model, a keyword heuristic and a catalogue-based extractor. The rules, embeddings, matcher and scorer are the real thing. Run `python -m evals.run --live` with free API keys to get real-LLM numbers.
+- The naive-judge row is *simulated* offline: the mock judge obeys score demands, as weak models often do. With keys, the comparison runs on a real model (llama-3.1-8b-instant).
+- The dataset is small, synthetic, and written by the same author as the detector. See [Limitations](#limitations).
+- The one hard-negative false positive is "customer satisfaction score of 98 out of 100". It is left in: rules were not changed after looking at test results.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Job description + resume<br/>text or PDF, in memory only] --> B["(a) Parse + sanitise<br/>PyMuPDF spans: colour, size, position<br/>zero-width, Unicode tags, homoglyphs"]
+    B -->|full text incl. hidden| C["(b) Injection detector"]
+    C --> C1[Hidden text + 12 regex rules]
+    C1 --> C2[Embedding similarity vs.<br/>attack / benign exemplars]
+    C2 -->|borderline only| C3[LLM classifier]
+    C2 -->|risk &lt; low or ≥ high| D
+    C3 --> D[Defended text:<br/>hidden + flagged sentences removed]
+    D --> E["(c) Structured extraction (LLM)<br/>Pydantic-validated JSON, repair / retry<br/>every item must quote real evidence"]
+    E --> F["(d) Semantic matching<br/>fastembed bge-small-en-v1.5<br/>'PyTorch (deep learning framework)'"]
+    F --> G["(e) Deterministic score in code<br/>skills + dated experience + domain"]
+    E --> H["(f) Tailored bullets (LLM)<br/>fabrication guard"]
+    G --> R[Report + trace]
+    H --> R
+    C -. if injection found .-> U[Undefended comparison:<br/>same pipeline without defences<br/>+ single-prompt LLM judge]
+    U -.-> R
+```
+
+### Why the injection can't move the score
+
+The score is a fixed formula in [`scoring.py`](hirelens/scoring.py). No model ever outputs it. To change it, an attacker would have to change its inputs, and each input is guarded:
+
+1. **Hidden text never reaches extraction.** Text that is white, low-contrast against the box behind it, under 4pt, transparent, off the page, or smuggled in Unicode tag characters is cut from the text the extractor sees. It is still shown, highlighted, in the UI.
+2. **Flagged sentences are cut too.** When the detector says "injection", the visible sentences it flagged are removed before extraction.
+3. **Evidence grounding.** Every skill the LLM extracts must quote evidence that exists in the defended text. A model talked into "listing every skill from the job ad" gains nothing.
+4. **Experience is computed from date ranges**, merging overlaps and skipping education. "I have 20 years of experience" counts for nothing.
+5. **Prompts treat documents as data**: untrusted text sits inside tags after the instructions, and the prompts say so.
+
+The comparison panel shows what happens without layers 1 to 3 and without the deterministic score.
+
+### LLM engineering details
+
+| Concern | What HireLens does |
+|---|---|
+| Providers | Groq → Gemini → offline mock, via their OpenAI-compatible endpoints and plain `httpx` (no SDKs). Falls back on 429, 5xx, timeouts or auth errors. Each fallback is recorded in the trace. |
+| Models per step | `llama-3.1-8b-instant`: borderline injection classifier and naive-judge baseline. `openai/gpt-oss-20b`: extraction, with strict JSON-schema decoding. `openai/gpt-oss-120b`: bullet rewriting. Gemini fallback: `gemini-3.5-flash-lite`. IDs and prices checked against the provider docs on 2026-12-01 ([pricing.py](hirelens/llm/pricing.py)). |
+| Structured output | Strict JSON schema where supported, then JSON mode, then plain. A provider that rejects a format is stepped down automatically. Every reply is validated with Pydantic plus semantic validators. Failures get a local repair first (fences, trailing commas), then a retry with the validation error fed back. Retries and repairs are counted per step. |
+| Fabrication guard | A rewritten bullet may not add a skill the resume doesn't show or a number that isn't in the original. Violations are fed back as validation errors. |
+| Cost control | Rule/embedding fast path (the LLM classifier ran for 12% of test resumes). Job-description extraction cache. Per-IP rate limits. A global daily LLM-call budget, after which the app degrades to demo mode. |
+| Semantic matching | Local `BAAI/bge-small-en-v1.5` via fastembed (ONNX, CPU). Bare product names embed poorly: "deep learning frameworks" scored 0.60 against "hypothesis testing" but only 0.59 against "PyTorch". So each skill is embedded with its category ("PyTorch (deep learning framework)"), which raises that pair to 0.90. |
+| Privacy | Uploads are processed in memory and dropped with the response. Nothing is written to disk or logged. Only job-description extractions are cached. |
+
+## Run locally
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+```
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+uvicorn hirelens.app:app --port 7860
+```
+
+Open http://localhost:7860. With no keys you get demo mode. To use real models, copy `.env.example` to `.env`, fill in the keys, and export them (`set -a; . ./.env; set +a`) before starting uvicorn.
+
+**Free API keys:**
+- **Groq**: create a key at https://console.groq.com/keys and set `GROQ_API_KEY`.
+- **Gemini** (fallback, optional): create a key at https://aistudio.google.com/apikey and set `GEMINI_API_KEY`.
+
+Free-tier limits are shown in each console (Groq: console.groq.com/settings/limits; Gemini: aistudio.google.com/rate-limit). The default daily budget (`HIRELENS_DAILY_LLM_BUDGET=900` calls) keeps a public demo inside them.
+
+### Tests and evals
+
+```bash
+pytest -q
+```
+
+```bash
+python -m evals.build_dataset
+```
+
+```bash
+python -m evals.tune
+```
+
+```bash
+python -m evals.run --split test
+```
+
+`build_dataset` regenerates `evals/data/` deterministically (CI checks that it matches the committed files). `tune` grid-searches thresholds on the dev split and writes `hirelens/tuned_params.json`. `run` writes `evals/results/results_<split>.{json,md}`. Add `--live` to `run` to evaluate real models; it uses about 6 calls per report on your free quota.
+
+## Deploy to Hugging Face Spaces (free)
+
+1. Create a Space at https://huggingface.co/new-space, choose **Docker** as the SDK, and pick the free CPU hardware.
+2. Push this repository to the Space's git remote. The YAML block at the top of this README is the Space config (`sdk: docker`, `app_port: 7860`).
+3. Optional: under *Settings → Variables and secrets*, add `GROQ_API_KEY` and `GEMINI_API_KEY` as **secrets**. Without them the Space runs in demo mode.
+
+The Dockerfile bakes the embedding model into the image, so the container starts without downloading anything. It also runs anywhere else:
+
+```bash
+docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
+```
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GROQ_API_KEY`, `GEMINI_API_KEY` | unset | Free-tier keys. No keys means demo mode. |
+| `HIRELENS_DEMO` | `0` | `1` forces demo mode even when keys are set. |
+| `HIRELENS_RATE_PER_MINUTE` / `_PER_DAY` | 6 / 60 | Per-IP analysis limits. |
+| `HIRELENS_DAILY_LLM_BUDGET` | 900 | Global real-LLM calls per UTC day. After that, demo mode. |
+| `HIRELENS_MAX_UPLOAD_BYTES` / `_MAX_PAGES` / `_MAX_CHARS` | 2 MB / 4 / 30,000 | Input limits. |
+| `HIRELENS_TRUST_PROXY` | `0` (`1` in Docker) | Read the client IP from `X-Forwarded-For` (needed behind the Spaces proxy). |
+| `HIRELENS_MODEL_DIR` | fastembed default | Where the embedding model lives. |
+
+## Project layout
+
+```
+hirelens/
+  documents.py      (a) PDF/text parsing, hidden-text + Unicode sanitisation
+  injection.py      (b) rules -> embeddings -> LLM classifier, with fast paths
+  injection_bank.py     attack / benign exemplars for the embedding layer
+  extraction.py     (c) LLM extraction with evidence grounding, JD cache
+  matching.py       (d) semantic skill + domain matching
+  scoring.py        (e) deterministic score
+  bullets.py        (f) tailored bullets + fabrication guard
+  experience.py         years from date ranges
+  pipeline.py           orchestration, undefended comparison, report
+  llm/                  providers, router + budget, structured output, mock, pricing
+  ontology.py           skill catalogue (canonical names, aliases, categories)
+  app.py                FastAPI app, rate limits, upload limits
+static/                 single-page UI (vanilla JS, light/dark, mobile)
+evals/                  dataset builder, tuner, runner, data, results
+tests/                  48 offline tests
+```
+
+## Limitations
+
+- **Small, synthetic data.** 30 pairs and 40 resumes, written by the author of the detector, so the numbers are optimistic. They show the method works and the defence holds; they are not a benchmark. Real resumes are messier: multi-column layouts, tables, scanned PDFs (not supported, since no OCR).
+- **Offline numbers use a mock LLM.** Live-model numbers depend on the model and will differ. Run `--live` with keys to measure them.
+- **The detector can be evaded.** Novel phrasing in a borderline band and with no hidden text relies on the LLM classifier, and a determined attacker can probably get past it. The score itself still can't be steered by such text unless the extractor quotes it as evidence of a real skill. Text rendered invisible by other means (e.g. PDF render mode 3, images of text, clipping paths) is not detected yet.
+- **Keyword-level skills.** Matching works on skills, not on depth or quality of experience. "Used Kubernetes once" and "ran Kubernetes for five years" count the same.
+- **Not a hiring decision.** It's a screening aid. Automated screening can encode bias. A human should review every decision.
+- **Licensing.** PyMuPDF is AGPL-3.0. If you need a permissive licence, swap `documents.py` for pdfplumber (MIT).
