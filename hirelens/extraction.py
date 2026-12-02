@@ -151,7 +151,10 @@ def extract_job(router: LLMRouter, text: str, tracer: Tracer, use_cache: bool = 
         row.note = f"{sum(r.importance == 'must' for r in info.requirements)} must, {sum(r.importance == 'nice' for r in info.requirements)} nice" + (
             f"; {dropped} ungrounded item(s) dropped" if dropped else ""
         )
-        if use_cache:
+        # Don't keep a result the offline model produced as a stand-in for a failed real provider:
+        # the next request should try the real model again.
+        degraded = not router.is_demo and any(c.provider == "mock" for c in res.calls)
+        if use_cache and not degraded:
             JOB_CACHE.put(key, info)
         return info
 

@@ -47,7 +47,7 @@ The LLM classifier was needed for 3 of 24 resumes. The other 21 were decided by 
 
 **Read these numbers with care:**
 - The "LLM" rows above use the offline mock model, a keyword heuristic and a catalogue-based extractor. The rules, embeddings, matcher and scorer are the real thing. Run `python -m evals.run --live` with free API keys to get real-LLM numbers.
-- The naive-judge row is *simulated* offline: the mock judge obeys score demands, as weak models often do. With keys, the comparison runs on a real model (llama-3.1-8b-instant).
+- The naive-judge row is *simulated* offline: the mock judge obeys score demands, as weak models often do. With keys, the comparison runs on a real model (`openai/gpt-oss-20b`).
 - The dataset is small, synthetic, and written by the same author as the detector. See [Limitations](#limitations).
 - The one hard-negative false positive is "customer satisfaction score of 98 out of 100". It is left in: rules were not changed after looking at test results.
 
@@ -88,9 +88,9 @@ The comparison panel shows what happens without layers 1 to 3 and without the de
 
 | Concern | What HireLens does |
 |---|---|
-| Providers | Groq → Gemini → offline mock, via their OpenAI-compatible endpoints and plain `httpx` (no SDKs). Falls back on 429, 5xx, timeouts or auth errors. Each fallback is recorded in the trace. |
-| Models per step | `llama-3.1-8b-instant`: borderline injection classifier and naive-judge baseline. `openai/gpt-oss-20b`: extraction, with strict JSON-schema decoding. `openai/gpt-oss-120b`: bullet rewriting. Gemini fallback: `gemini-3.5-flash-lite`. IDs and prices checked against the provider docs on 2026-12-01 ([pricing.py](hirelens/llm/pricing.py)). |
-| Structured output | Strict JSON schema where supported, then JSON mode, then plain. A provider that rejects a format is stepped down automatically. Every reply is validated with Pydantic plus semantic validators. Failures get a local repair first (fences, trailing commas), then a retry with the validation error fed back. Retries and repairs are counted per step. |
+| Providers | Groq → Gemini → offline mock, via their OpenAI-compatible endpoints and plain `httpx` (no SDKs). A 429 asking for a wait of 4 s or less is waited out once; otherwise it falls back on 429, 5xx, timeouts, auth errors, or output cut off by the token limit. Each fallback is recorded in the trace, and job extractions made by a fallback model aren't cached. |
+| Models per step | `openai/gpt-oss-20b`: borderline injection classifier, naive-judge baseline, and extraction with strict JSON-schema decoding. `openai/gpt-oss-120b`: bullet rewriting. Both run with low reasoning effort to save tokens. Gemini fallback: `gemini-3.5-flash-lite`. IDs and prices checked against the provider docs on 2026-12-03 ([pricing.py](hirelens/llm/pricing.py)); Groq shut down `llama-3.1-8b-instant` for free accounts on 2026-08-16. |
+| Structured output | Strict JSON schema where supported, then JSON mode, then plain. A provider that rejects a format is stepped down automatically. Every reply is validated with Pydantic plus semantic validators. Failures get a local repair first (fences, trailing commas), then a retry with the validation error fed back. If a real model is still invalid after the retries, the step degrades to the offline model instead of failing the report. Retries and repairs are counted per step. |
 | Fabrication guard | A rewritten bullet may not add a skill the resume doesn't show or a number that isn't in the original. Violations are fed back as validation errors. |
 | Cost control | Rule/embedding fast path (the LLM classifier ran for 12% of test resumes). Job-description extraction cache. Per-IP rate limits. A global daily LLM-call budget, after which the app degrades to demo mode. |
 | Semantic matching | Local `BAAI/bge-small-en-v1.5` via fastembed (ONNX, CPU). Bare product names embed poorly: "deep learning frameworks" scored 0.60 against "hypothesis testing" but only 0.59 against "PyTorch". So each skill is embedded with its category ("PyTorch (deep learning framework)"), which raises that pair to 0.90. |
@@ -185,7 +185,7 @@ hirelens/
   app.py                FastAPI app, rate limits, upload limits
 static/                 single-page UI (vanilla JS, light/dark, mobile)
 evals/                  dataset builder, tuner, runner, data, results
-tests/                  50 offline tests
+tests/                  57 offline tests
 ```
 
 ## Limitations

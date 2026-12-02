@@ -1,3 +1,4 @@
+import pytest
 import httpx
 
 from hirelens.llm.base import ProviderError
@@ -42,7 +43,7 @@ def test_openai_compat_parses_usage_and_cost():
 
 def test_rate_limit_raises_provider_error():
     try:
-        _provider(lambda req: httpx.Response(429)).complete(step="classify", model="llama-3.1-8b-instant", messages=[], json_schema=None, schema_name="S", max_tokens=10)
+        _provider(lambda req: httpx.Response(429)).complete(step="classify", model="openai/gpt-oss-20b", messages=[], json_schema=None, schema_name="S", max_tokens=10)
     except ProviderError as exc:
         assert exc.status == 429
     else:
@@ -63,3 +64,51 @@ def test_rejected_response_format_steps_down():
     _provider(handler).complete(step="extract_job", model="openai/gpt-oss-20b", messages=[], json_schema={"type": "object"}, schema_name="S", max_tokens=10)
     assert seen == ["json_schema", "json_object"]
     _format_level.clear()
+
+
+def _ok(content="{}", finish="stop"):
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}, "finish_reason": finish}], "usage": {}})
+
+
+def _call(provider, model="openai/gpt-oss-20b"):
+    return provider.complete(step="extract_job", model=model, messages=[], json_schema=None, schema_name="S", max_tokens=10)
+
+
+def test_gpt_oss_on_groq_asks_for_low_reasoning():
+    bodies = []
+
+    def handler(req):
+        bodies.append(__import__("json").loads(req.content))
+        return _ok()
+
+    _call(_provider(handler))
+    assert bodies[0]["reasoning_effort"] == "low" and bodies[0]["include_reasoning"] is False
+    gemini = OpenAICompatProvider("gemini", "k", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    _call(gemini, model="gemini-3.5-flash-lite")
+    assert "reasoning_effort" not in bodies[1]
+
+
+def test_short_429_is_waited_out_once():
+    replies = [httpx.Response(429, headers={"retry-after": "0"}), _ok()]
+    assert _call(_provider(lambda req: replies.pop(0))).text == "{}"
+    long_wait = [httpx.Response(429, headers={"retry-after": "30"}), _ok()]
+    with pytest.raises(ProviderError):
+        _call(_provider(lambda req: long_wait.pop(0)))
+    twice = [httpx.Response(429, headers={"retry-after": "0"})] * 2 + [_ok()]
+    with pytest.raises(ProviderError):
+        _call(_provider(lambda req: twice.pop(0)))
+
+
+def test_cut_off_or_empty_output_is_a_provider_error():
+    with pytest.raises(ProviderError, match="cut off"):
+        _call(_provider(lambda req: _ok('{"title": "ML', finish="length")))
+    with pytest.raises(ProviderError, match="empty"):
+        _call(_provider(lambda req: _ok("")))
+
+
+def test_schema_validation_failure_does_not_step_down_format():
+    _format_level.clear()
+    p = _provider(lambda req: httpx.Response(400, json={"error": {"code": "json_validate_failed"}}))
+    with pytest.raises(ProviderError, match="JSON-schema"):
+        p.complete(step="extract_job", model="openai/gpt-oss-20b", messages=[], json_schema={"type": "object"}, schema_name="S", max_tokens=10)
+    assert _format_level == {}

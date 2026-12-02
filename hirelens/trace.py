@@ -36,7 +36,7 @@ class Tracer:
         costs = [c.cost_usd for c in calls]
         row.cost_usd = None if any(c is None for c in costs) else round(sum(costs), 6)  # type: ignore[arg-type]
         row.retries, row.repairs = retries, repairs
-        row.fallbacks = [f for c in calls for f in c.fallbacks]
+        row.fallbacks = list(dict.fromkeys(f for c in calls for f in c.fallbacks))
 
     def build(self) -> Trace:
         llm = [s for s in self.steps if s.kind == "llm"]

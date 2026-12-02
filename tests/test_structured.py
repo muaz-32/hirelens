@@ -47,13 +47,50 @@ def test_retry_sends_validation_error_back():
     assert "previous output was invalid" in p.seen[1][-1]["content"]
 
 
+JUDGE_INPUT = "<job>\nPython engineer\n</job>\n<resume>\nPython developer\n</resume>"
+
+
 def test_semantic_validator_and_exhaustion():
     p = Scripted(['{"score": 10, "reason": "a"}'] * 3)
 
-    def no_low_scores(v):
-        if v.score < 50:
-            raise ValueError("score must be >= 50")
+    def reject(v):
+        raise ValueError("never valid")
 
     with pytest.raises(StructuredOutputError) as exc:
-        call_structured(LLMRouter([p]), "naive_judge", "sys", "user", NaiveJudgement, validate=no_low_scores, max_retries=2)
-    assert exc.value.retries == 2 and len(exc.value.calls) == 3
+        call_structured(LLMRouter([p]), "naive_judge", "sys", JUDGE_INPUT, NaiveJudgement, validate=reject, max_retries=2)
+    # 3 attempts on the real provider, then 3 on the offline fallback, all rejected
+    assert len(p.seen) == 3 and len(exc.value.calls) == 6 and exc.value.retries == 4
+    assert exc.value.calls[-1].provider == "mock"
+
+
+def test_invalid_real_output_falls_back_to_offline_model():
+    p = Scripted(["not json at all"] * 3)
+    res = call_structured(LLMRouter([p]), "naive_judge", "sys", JUDGE_INPUT, NaiveJudgement, max_retries=2)
+    assert len(p.seen) == 3 and res.calls[-1].provider == "mock" and 0 <= res.value.score <= 100
+    assert any("invalid output after 2 retries" in f for f in res.calls[-1].fallbacks)
+
+
+def test_demo_mode_exhaustion_does_not_loop():
+    def reject(v):
+        raise ValueError("never valid")
+
+    with pytest.raises(StructuredOutputError) as exc:
+        call_structured(LLMRouter([]), "naive_judge", "sys", JUDGE_INPUT, NaiveJudgement, validate=reject, max_retries=2)
+    assert len(exc.value.calls) == 3
+
+
+def test_job_extraction_from_fallback_is_not_cached():
+    from hirelens.extraction import JOB_CACHE, extract_job
+    from hirelens.samples import JD_ML
+    from hirelens.trace import Tracer
+
+    JOB_CACHE.data.clear()
+    p = Scripted(["not json"] * 6)
+    router = LLMRouter([p])
+    info = extract_job(router, JD_ML, Tracer())
+    assert info.requirements and not JOB_CACHE.data  # offline stand-in result, not kept
+    good = Scripted([json.dumps({"title": "ML Engineer", "seniority": "mid", "min_years": None, "domains": [], "requirements": [
+        {"name": "Python", "category": "language", "importance": "must", "evidence": "Python"}]})])
+    extract_job(LLMRouter([good]), JD_ML, Tracer())
+    assert len(JOB_CACHE.data) == 1  # a real model's result is kept
+    JOB_CACHE.data.clear()

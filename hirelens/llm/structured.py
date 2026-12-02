@@ -96,29 +96,42 @@ def call_structured(
     calls: list[LLMResponse] = []
     retries = repairs = 0
     last_error = ""
-    for attempt in range(max_retries + 1):
-        resp = router.call(step, messages, schema, model.__name__, max_tokens)
-        calls.append(resp)
-        candidates = [(resp.text, False)]
-        fixed = repair_json(resp.text)
-        if fixed is not None and fixed != resp.text:
-            candidates.append((fixed, True))
-        for text, is_repair in candidates:
-            try:
-                value = model.model_validate_json(text)
-                if validate:
-                    validate(value)
-            except (ValidationError, ValueError) as exc:
-                last_error = _short_error(exc)
-                continue
-            repairs += int(is_repair)
+
+    def attempt_all(msgs: list[dict], mock_only: bool, fallbacks: list[str] | None = None) -> T | None:
+        nonlocal retries, repairs, last_error
+        for attempt in range(max_retries + 1):
+            resp = router.call(step, msgs, schema, model.__name__, max_tokens, mock_only=mock_only, fallbacks=fallbacks)
+            calls.append(resp)
+            candidates = [(resp.text, False)]
+            fixed = repair_json(resp.text)
+            if fixed is not None and fixed != resp.text:
+                candidates.append((fixed, True))
+            for text, is_repair in candidates:
+                try:
+                    value = model.model_validate_json(text)
+                    if validate:
+                        validate(value)
+                except (ValidationError, ValueError) as exc:
+                    last_error = _short_error(exc)
+                    continue
+                repairs += int(is_repair)
+                return value
+            if attempt < max_retries:
+                retries += 1
+                msgs = msgs + [
+                    {"role": "assistant", "content": resp.text[:4000]},
+                    {"role": "user", "content": f"Your previous output was invalid: {last_error}\nReply with only the corrected JSON object."},
+                ]
+        return None
+
+    if (value := attempt_all(messages, mock_only=False)) is not None:
+        return StructuredResult(value, calls, retries, repairs)
+    if not router.is_demo and any(c.provider != "mock" for c in calls):
+        # A real model kept producing invalid output. Degrade to the offline model (as for a
+        # 429) rather than fail the whole report; the trace records why.
+        note = [f"{calls[-1].provider}: invalid output after {max_retries} retries ({last_error[:80]})"]
+        if (value := attempt_all(messages, mock_only=True, fallbacks=note)) is not None:
             return StructuredResult(value, calls, retries, repairs)
-        if attempt < max_retries:
-            retries += 1
-            messages = messages + [
-                {"role": "assistant", "content": resp.text[:4000]},
-                {"role": "user", "content": f"Your previous output was invalid: {last_error}\nReply with only the corrected JSON object."},
-            ]
     raise StructuredOutputError(f"{step}: no valid output after {max_retries} retries ({last_error})", calls, retries, repairs)
 
 

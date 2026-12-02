@@ -125,7 +125,10 @@ class HireLens:
             notices.append("Demo mode: no API keys configured, so a deterministic offline model stands in for the LLM steps.")
         fallbacks = sorted({f for s in tracer.steps for f in s.fallbacks})
         if fallbacks and not self.router.is_demo:
-            notices.append("Provider fallback happened: " + "; ".join(fallbacks))
+            notices.append(
+                "Some steps fell back to another provider or to the offline model, because a free-tier "
+                "provider was busy or failed (details in the trace): " + "; ".join(fallbacks)
+            )
         live = any(s.kind == "llm" and s.provider not in (None, "mock") for s in tracer.steps)
 
         return Report(

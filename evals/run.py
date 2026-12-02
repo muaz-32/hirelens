@@ -264,7 +264,7 @@ def to_markdown(res: dict) -> str:
         f"- Mean LLM calls: {cl['mean_llm_calls']} · tokens: {cl['mean_input_tokens']:,} in / {cl['mean_output_tokens']:,} out"
         + ("" if res["live"] else " (estimated at 4 chars/token from the real prompts)"),
         f"- Projected list-price cost: ${cl['projected_cost_usd_groq']:.5f} on Groq"
-        + ("" if cl["projected_cost_groq_complete"] else " (excluding llama-3.1-8b-instant, which has no public list price)")
+        + ("" if cl["projected_cost_groq_complete"] else " (excluding models with no public list price)")
         + f", ${cl['projected_cost_usd_gemini']:.5f} on Gemini 3.5 Flash-Lite. The app itself runs on free tiers.",
         f"- Latency: mean {cl['mean_latency_ms_local']:.0f} ms, p95 {cl['p95_latency_ms_local']:.0f} ms"
         + ("" if res["live"] else " (local compute only; excludes LLM network time)"),

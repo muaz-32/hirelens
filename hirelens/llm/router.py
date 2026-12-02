@@ -60,9 +60,19 @@ class LLMRouter:
     def is_demo(self) -> bool:
         return not self.providers
 
-    def call(self, step: str, messages: list[dict], json_schema: dict | None, schema_name: str, max_tokens: int) -> LLMResponse:
-        fallbacks: list[str] = []
-        for provider in self.providers:
+    def call(
+        self,
+        step: str,
+        messages: list[dict],
+        json_schema: dict | None,
+        schema_name: str,
+        max_tokens: int,
+        *,
+        mock_only: bool = False,
+        fallbacks: list[str] | None = None,
+    ) -> LLMResponse:
+        fallbacks = list(fallbacks or [])
+        for provider in [] if mock_only else self.providers:
             if self.budget is not None and not self.budget.try_consume():
                 fallbacks.append("daily LLM budget exhausted")
                 break
