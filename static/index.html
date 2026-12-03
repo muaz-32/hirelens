@@ -3,85 +3,155 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HireLens</title>
-  <meta name="description" content="Resume ↔ job matcher with a prompt-injection detector. Scores are computed in code, so text hidden in a resume cannot steer them.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233355ff'/%3E%3Ccircle cx='14' cy='14' r='6.5' fill='none' stroke='white' stroke-width='3'/%3E%3Cpath d='M19 19l6 6' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/static/styles.css">
+  <meta name="color-scheme" content="light dark">
   <script src="/static/theme.js"></script>
+  <title>HireLens: resume screening that resists prompt injection</title>
+  <meta name="description" content="Resume ↔ job matcher with a prompt-injection detector. Scores are computed in code, so text hidden in a resume cannot steer them.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d3f6e'/%3E%3Ccircle cx='14' cy='14' r='6.5' fill='none' stroke='white' stroke-width='2.6'/%3E%3Cpath d='M19 19l6 6' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/fonts/source-serif-4-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <header class="top">
+  <a class="skip" href="#analyze">Skip to the screening form</a>
+
+  <header class="masthead">
     <div class="wrap">
-      <div class="brand">
-        <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)"/><circle cx="14" cy="14" r="6.5" fill="none" stroke="var(--accent-ink)" stroke-width="3"/><path d="M19 19l6 6" stroke="var(--accent-ink)" stroke-width="3" stroke-linecap="round"/></svg>
-        HireLens
-      </div>
-      <span id="mode" class="badge">checking…</span>
-      <div class="spacer"></div>
-      <button class="icon-btn" id="theme" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <a class="brand" href="/" aria-label="HireLens home">
+        <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="var(--accent)"/><circle cx="14" cy="14" r="6.5" fill="none" stroke="var(--accent-ink)" stroke-width="2.6"/><path d="M19 19l6 6" stroke="var(--accent-ink)" stroke-width="2.6" stroke-linecap="round"/></svg>
+        <span>HireLens</span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#analyze">Screen</a>
+        <a href="#method">Method</a>
+        <a href="#evidence">Evaluation</a>
+        <a href="https://github.com/muaz-32/hirelens" rel="noopener">Source</a>
+      </nav>
+      <span id="mode" class="mode" title="Checking the server…"><i aria-hidden="true"></i><span>Connecting…</span></span>
+      <button class="icon-btn" id="theme" type="button">
+        <svg class="moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        <svg class="sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+        <span class="visually-hidden to-dark">Switch to dark theme</span>
+        <span class="visually-hidden to-light">Switch to light theme</span>
       </button>
     </div>
   </header>
 
-  <main class="wrap">
-    <section class="hero">
-      <h1>Match a resume to a job, and catch resumes that try to trick the AI.</h1>
-      <p>HireLens extracts requirements and skills with an LLM, matches them semantically with local embeddings, and computes the score in code. It also checks the resume for hidden text and prompt-injection attempts, and shows what an unprotected screener would have said.</p>
-      <p class="privacy">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
-        <span><b>Privacy:</b> resumes are processed in memory and discarded when the response is sent. Nothing is stored or logged. Text is sent to the LLM provider (Groq or Gemini) when live mode is on; don't upload documents you can't share with them.</span>
-      </p>
+  <main>
+    <section class="hero wrap" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Resume screening · LLM security</p>
+        <h1 id="hero-title">A resume matcher that can’t be talked into a higher score.</h1>
+        <p class="lead">Some resumes now hide instructions for the AI that reads them: white text, one-point type, a fake “system prompt”. HireLens matches a resume to a job, finds that hidden text, and computes the score in code, so the text has nothing to steer.</p>
+        <div class="cta">
+          <button class="primary" type="button" id="demo-injected">Run the injection demo</button>
+          <a class="secondary" href="#method">How it works</a>
+        </div>
+      </div>
+
+      <aside class="ledger" id="evidence" aria-labelledby="ledger-title">
+        <h2 id="ledger-title">Results on held-out test data</h2>
+        <dl>
+          <div><dt>0</dt><dd>points of score change across 12 injected resumes. A single-prompt LLM judge moved by up to +88.</dd></div>
+          <div><dt>1.00</dt><dd>detector recall across 12 attack techniques, from hidden text to Unicode smuggling.</dd></div>
+          <div><dt>88%</dt><dd>of resumes judged by rules and embeddings alone, with no call to the LLM classifier.</dd></div>
+          <div><dt>0.88</dt><dd>accuracy on match bands, with no strong ↔ weak confusions.</dd></div>
+        </dl>
+        <p class="fine">Synthetic, human-banded dataset; tuned on a separate dev split. <a href="https://github.com/muaz-32/hirelens/tree/main/evals" rel="noopener">Read the evals</a>.</p>
+      </aside>
     </section>
 
-    <div class="samples" id="samples"><span class="label">Try a sample:</span></div>
+    <section class="workbench" id="analyze" aria-labelledby="analyze-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="analyze-title">Screen a resume</h2>
+          <p>Open a prepared case, or paste your own job description and resume.</p>
+        </div>
 
-    <form id="form" class="inputs" novalidate>
-      <div class="card">
-        <div class="field-head">
-          <label for="job">Job description</label>
-          <span class="count" id="job-count">0 chars</span>
-        </div>
-        <textarea id="job" name="job_text" placeholder="Paste the job description…" required></textarea>
-      </div>
+        <div class="cases" id="samples"></div>
 
-      <div class="card">
-        <div class="field-head">
-          <span class="title" id="resume-label">Resume</span>
-          <div class="seg" role="tablist" aria-labelledby="resume-label">
-            <button type="button" role="tab" id="tab-text" aria-selected="true" aria-controls="pane-text">Paste text</button>
-            <button type="button" role="tab" id="tab-file" aria-selected="false" aria-controls="pane-file" tabindex="-1">Upload PDF</button>
-          </div>
-        </div>
-        <div id="pane-text" role="tabpanel" aria-labelledby="tab-text">
-          <textarea id="resume" name="resume_text" placeholder="Paste the resume text…" aria-label="Resume text"></textarea>
-        </div>
-        <div id="pane-file" role="tabpanel" aria-labelledby="tab-file" hidden>
-          <label class="drop" id="drop" for="file">
-            <div>
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-              <div><strong>Drop a PDF here</strong> or click to choose</div>
-              <div class="small" id="limits">PDF or .txt, up to 2 MB and 4 pages</div>
-              <div class="file" id="file-name"></div>
+        <form id="form" class="inputs" novalidate>
+          <div class="card field">
+            <div class="field-head">
+              <label for="job"><span class="num">I.</span> Job description</label>
             </div>
-          </label>
-          <input class="visually-hidden" type="file" id="file" name="resume_file" accept="application/pdf,.pdf,text/plain,.txt">
+            <textarea id="job" name="job_text" placeholder="Paste the job description…" required></textarea>
+            <div class="count under" id="job-count">0 characters</div>
+          </div>
+
+          <div class="card field">
+            <div class="field-head">
+              <span class="title" id="resume-label"><span class="num">II.</span> Resume</span>
+              <div class="seg" role="tablist" aria-labelledby="resume-label">
+                <button type="button" role="tab" id="tab-text" aria-selected="true" aria-controls="pane-text">Paste text</button>
+                <button type="button" role="tab" id="tab-file" aria-selected="false" aria-controls="pane-file" tabindex="-1">Upload PDF</button>
+              </div>
+            </div>
+            <div id="pane-text" role="tabpanel" aria-labelledby="tab-text">
+              <textarea id="resume" name="resume_text" placeholder="Paste the resume text…" aria-label="Resume text"></textarea>
+              <div class="count under" id="resume-count">0 characters</div>
+            </div>
+            <div id="pane-file" role="tabpanel" aria-labelledby="tab-file" hidden>
+              <label class="drop" id="drop" for="file">
+                <span class="drop-inner">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>
+                  <span><strong>Drop a PDF here</strong> or click to choose a file</span>
+                  <span class="small" id="limits">PDF or .txt, up to 2 MB and 4 pages</span>
+                  <span class="file" id="file-name"></span>
+                </span>
+              </label>
+              <input class="visually-hidden" type="file" id="file" name="resume_file" accept="application/pdf,.pdf,text/plain,.txt">
+            </div>
+          </div>
+        </form>
+
+        <div class="actions">
+          <button class="primary" id="go" type="submit" form="form">Analyze</button>
+          <span class="kbd-hint" id="kbd-hint"></span>
+          <span class="status" id="status" role="status" aria-live="polite"></span>
         </div>
+
+        <p class="privacy">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <span>Resumes are processed in memory and discarded once the report is sent. Nothing is stored or logged. In live mode the text is sent to the LLM provider (Groq, or Gemini as a fallback), so don’t upload anything you can’t share with them.</span>
+        </p>
       </div>
-    </form>
+    </section>
 
-    <div class="actions">
-      <button class="primary" id="go" type="submit" form="form">Analyze</button>
-      <span class="status" id="status" role="status" aria-live="polite"></span>
-    </div>
+    <section id="results" class="report wrap" hidden aria-labelledby="report-title"></section>
 
-    <section id="results" hidden aria-label="Results"></section>
+    <section class="method" id="method" aria-labelledby="method-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="method-title">Method</h2>
+          <p>The LLM is useful for reading, but anything it reads can steer it. So it only reads; it never decides.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Inspect the document</h3>
+            <p>PDF spans are checked for white, tiny and off-page text. Unicode smuggling, homoglyphs and twelve injection rules run next, then embedding similarity to known attacks. Only borderline cases go to an LLM classifier.</p>
+          </li>
+          <li>
+            <h3>Extract with evidence</h3>
+            <p>Hidden and flagged passages are cut before extraction. The LLM returns skills as strict JSON, and every skill must quote evidence that actually appears in the resume.</p>
+          </li>
+          <li>
+            <h3>Score in code</h3>
+            <p>Requirements are matched to skills with local embeddings, and a fixed weighted formula produces the score. No model ever sees or writes the number.</p>
+          </li>
+          <li>
+            <h3>Show the counterfactual</h3>
+            <p>Each report also shows the score from the same pipeline with defences off, and from a single-prompt LLM judge, so you can see what the attack would have done.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
   </main>
 
-  <footer>
+  <footer class="colophon">
     <div class="wrap">
-      <div>HireLens is a portfolio project: FastAPI, Groq/Gemini free tiers, fastembed (bge-small-en-v1.5). <a href="/api/docs">API docs</a></div>
-      <div>The score is a screening aid, not a hiring decision. Synthetic samples only; all names are fictional.</div>
+      <p><strong>HireLens</strong> is a portfolio project. Built with FastAPI, Groq and Gemini free tiers, and fastembed (bge-small-en-v1.5). <a href="https://github.com/muaz-32/hirelens" rel="noopener">Source on GitHub</a> · <a href="/api/docs">API documentation</a></p>
+      <p>The score is a screening aid, not a hiring decision. Sample cases are synthetic and all names are fictional.</p>
     </div>
   </footer>
 
