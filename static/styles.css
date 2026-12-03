@@ -49,6 +49,7 @@
   --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --radius: 6px;
+  --btn-radius: 2px;
 }
 
 /* ---------- base ---------- */
@@ -72,6 +73,13 @@ a:hover { text-decoration-thickness: 2px; }
 button, input, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: var(--accent-soft); }
+
+/* Buttons share one formal style: square corners, small tracked capitals. */
+.primary, .secondary, .tool, .seg button {
+  font-family: var(--sans); font-weight: 600; text-transform: uppercase; letter-spacing: 0.09em;
+  line-height: 1.2; text-decoration: none; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
 
 .wrap { max-width: 72rem; margin-inline: auto; padding-inline: 1rem; }
 @media (min-width: 40rem) { .wrap { padding-inline: 1.5rem; } }
@@ -99,8 +107,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .mode.live i { background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); }
 .mode.demo i { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
 @media (max-width: 30rem) { .mode span { display: none; } }
-.icon-btn { display: inline-grid; place-items: center; min-width: 2.25rem; min-height: 2.25rem; border-radius: var(--radius); border: 1px solid var(--rule); background: var(--surface); color: var(--ink); cursor: pointer; }
-.icon-btn:hover { border-color: var(--rule-strong); }
+.icon-btn { display: inline-grid; place-items: center; min-width: 2.25rem; min-height: 2.25rem; border-radius: var(--btn-radius); border: 1px solid var(--rule-strong); background: transparent; color: var(--ink); cursor: pointer; }
+.icon-btn:hover { border-color: var(--ink); }
 
 /* Theme button: show the action that applies to the scheme currently rendered. */
 .icon-btn .sun, .icon-btn .to-light { display: none; }
@@ -120,8 +128,12 @@ button, input, textarea { font: inherit; color: inherit; }
 .hero h1 { font-size: clamp(2.1rem, 1.3rem + 3vw, 3.4rem); font-weight: 600; letter-spacing: -0.02em; line-height: 1.08; font-variation-settings: "opsz" 60; }
 .lead { font-family: var(--serif); font-size: clamp(1.1rem, 1rem + 0.35vw, 1.28rem); line-height: 1.6; color: var(--muted); max-width: 38rem; margin: 1.4rem 0 0; }
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin-top: 2rem; }
-.secondary { font-weight: 500; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule-strong); padding-bottom: 0.1rem; }
-.secondary:hover { border-color: var(--ink); }
+.secondary {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.8rem 1.6rem;
+  font-size: 0.75rem; color: var(--ink); background: transparent;
+  border: 1px solid var(--ink); border-radius: var(--btn-radius);
+}
+.secondary:hover { background: var(--ink); color: var(--paper); }
 
 .ledger { border-top: 3px double var(--rule-strong); border-bottom: 1px solid var(--rule); padding-block: 1.25rem 1rem; }
 .ledger h2 { font-family: var(--sans); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -152,7 +164,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .case .mark { grid-row: span 2; width: 0.65rem; height: 0.65rem; margin-top: 0.45rem; border-radius: 50%; }
 .case .name { font-family: var(--serif); font-weight: 600; font-size: 1.08rem; }
 .case .desc { font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
-.case .go { grid-column: 2; margin-top: 0.4rem; font-size: 0.8rem; font-weight: 600; color: var(--accent); }
+.case .go { grid-column: 2; margin-top: 0.55rem; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); }
 
 .inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; }
 @media (max-width: 52rem) { .inputs { grid-template-columns: 1fr; } }
@@ -171,9 +183,11 @@ textarea {
 textarea::placeholder { color: var(--muted); opacity: 0.8; }
 textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-.seg { display: inline-flex; margin-left: auto; border: 1px solid var(--rule); border-radius: var(--radius); padding: 2px; background: var(--surface); }
-.seg button { border: 0; background: transparent; padding: 0.3rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.82rem; color: var(--muted); }
-.seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 500; }
+.seg { display: inline-flex; margin-left: auto; border: 1px solid var(--rule-strong); border-radius: var(--btn-radius); }
+.seg button { border: 0; background: transparent; padding: 0.45rem 0.85rem; border-radius: 0; font-size: 0.66rem; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--rule-strong); }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
 
 .drop { display: grid; place-items: center; text-align: center; min-height: 17rem; border: 1px dashed var(--rule-strong); border-radius: var(--radius); background: var(--surface); padding: 1.25rem; cursor: pointer; color: var(--muted); }
 .drop-inner { display: grid; justify-items: center; gap: 0.4rem; }
@@ -184,10 +198,11 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.75rem 1.25rem; margin-top: 1.5rem; }
 .primary {
   background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent);
-  border-radius: var(--radius); padding: 0.7rem 1.6rem; font-weight: 600; font-size: 0.95rem; cursor: pointer;
-  transition: filter 0.15s;
+  border-radius: var(--btn-radius); min-height: 2.75rem; padding: 0.8rem 1.75rem; font-size: 0.75rem;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 18%);
 }
-.primary:hover { filter: brightness(1.12); }
+.primary:hover { background: color-mix(in srgb, var(--accent) 86%, var(--ink)); border-color: color-mix(in srgb, var(--accent) 86%, var(--ink)); }
+.primary:active { box-shadow: none; }
 .primary:disabled { opacity: 0.6; cursor: progress; }
 .kbd-hint { font-size: 0.8rem; color: var(--muted); }
 kbd { font-family: var(--mono); font-size: 0.75rem; border: 1px solid var(--rule-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 0.3rem; background: var(--surface); }
@@ -210,10 +225,10 @@ kbd { font-family: var(--mono); font-size: 0.75rem; border: 1px solid var(--rule
 .toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .tool {
   position: relative; display: inline-flex; align-items: center; gap: 0.4rem;
-  min-height: 2.25rem; padding: 0.35rem 0.85rem; border: 1px solid var(--rule-strong); border-radius: var(--radius);
-  background: var(--surface); color: var(--ink); font-size: 0.82rem; font-weight: 500; cursor: pointer; text-decoration: none;
+  min-height: 2.25rem; padding: 0.5rem 0.9rem; border: 1px solid var(--rule-strong); border-radius: var(--btn-radius);
+  background: transparent; color: var(--ink); font-size: 0.66rem;
 }
-.tool:hover { border-color: var(--ink); }
+.tool:hover { border-color: var(--ink); background: var(--surface); }
 .tool svg { flex: none; }
 .finding { font-family: var(--serif); font-size: clamp(1.1rem, 1rem + 0.4vw, 1.3rem); line-height: 1.55; margin: 0; max-width: 62rem; }
 .finding b { font-weight: 650; }
@@ -292,7 +307,7 @@ tr:last-child td { border-bottom: 0; }
 .bullet .after { grid-column: 1; font-family: var(--serif); font-size: 1.02rem; }
 .bullet .targets { grid-column: 1; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .bullet .copy { grid-column: 2; grid-row: 1 / span 3; align-self: start; position: relative; }
-.copy-button { display: inline-grid; place-items: center; min-width: 2rem; min-height: 2rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); color: var(--muted); cursor: pointer; }
+.copy-button { display: inline-grid; place-items: center; min-width: 2rem; min-height: 2rem; border: 1px solid var(--rule-strong); border-radius: var(--btn-radius); background: transparent; color: var(--muted); cursor: pointer; }
 .copy-button:hover { color: var(--ink); border-color: var(--rule-strong); }
 .copy-button .ok { display: none; }
 .copy-button[data-copied] { color: var(--good); border-color: var(--good); }
