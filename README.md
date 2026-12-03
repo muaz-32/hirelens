@@ -4,6 +4,8 @@
 
 **Live demo: https://hirelens-0pt5.onrender.com** (free hosting: if nobody has visited for 15 minutes, the first load takes about a minute).
 
+![HireLens demo: a resume PDF that looks clean hides instructions for the AI. HireLens flags it, highlights the hidden text, and keeps the score at 34 while an undefended LLM judge gives 100.](docs/hirelens-demo.gif)
+
 Paste a job description and a resume (or upload a PDF). HireLens returns:
 
 - **A match score (0-100)** with a breakdown (must-have skills, nice-to-have skills, experience, domain), matched and missing skills with evidence quoted from the resume, and three resume bullets rewritten for the job.
