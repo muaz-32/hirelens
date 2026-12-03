@@ -46,11 +46,14 @@ class _LRU:
 
 
 class FastEmbedder:
-    def __init__(self, model_name: str, cache_dir: str | None) -> None:
+    def __init__(self, model_name: str, cache_dir: str | None, threads: int = 1) -> None:
         from fastembed import TextEmbedding
 
         self.name = f"fastembed:{model_name}"
-        self._model = TextEmbedding(model_name, cache_dir=cache_dir)
+        # One ONNX thread by default. ONNX Runtime otherwise starts a thread per *host* core, and
+        # on a CPU-quota'd container (Render free: 0.1 CPU on a many-core host) those threads
+        # burn the quota in a burst and sit throttled: ~10x slower than a single thread.
+        self._model = TextEmbedding(model_name, cache_dir=cache_dir, threads=threads)
         self._lock = threading.Lock()
         # Caches short strings (skill names, exemplar sentences). Resume sentences pass through
         # this cache too; it stores vectors only, never text, and is bounded.
@@ -105,7 +108,7 @@ def get_embedder() -> Embedder:
                     _embedder = HashEmbedder()
                 else:
                     try:
-                        _embedder = FastEmbedder(s.embedding_model, s.model_cache_dir)
+                        _embedder = FastEmbedder(s.embedding_model, s.model_cache_dir, s.embed_threads)
                     except Exception as exc:  # network/model problems
                         log.warning("fastembed unavailable (%s); using hash fallback embedder", exc)
                         _embedder = HashEmbedder()

@@ -166,6 +166,7 @@ docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
 | `HIRELENS_TRUST_PROXY` | `0` (`1` in Docker) | Read the client IP from `X-Forwarded-For` (needed behind Render's proxy). |
 | `PORT` | 7860 | Port the Docker image listens on. Render sets it. |
 | `HIRELENS_MODEL_DIR` | fastembed default | Where the embedding model lives. |
+| `HIRELENS_EMBED_THREADS` | 1 | ONNX threads for embeddings. Keep 1 on CPU-limited hosts (Render free: 0.1 CPU), where more threads are much slower; more helps a little on a dedicated machine. |
 
 ## Project layout
 

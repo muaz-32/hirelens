@@ -204,16 +204,16 @@
       }
     ],
     "cost_latency": {
-      "mean_latency_ms_local": 57.5,
-      "p95_latency_ms_local": 81.8,
+      "mean_latency_ms_local": 36.5,
+      "p95_latency_ms_local": 73.0,
       "mean_llm_calls": 4.35,
-      "mean_input_tokens": 2418,
+      "mean_input_tokens": 2428,
       "mean_output_tokens": 891,
       "structured_output_retries": 22,
       "structured_output_local_repairs": 11,
-      "projected_cost_usd_groq": 0.001053,
+      "projected_cost_usd_groq": 0.001055,
       "projected_cost_groq_complete": true,
-      "projected_cost_usd_gemini": 0.002953
+      "projected_cost_usd_gemini": 0.002955
     }
   },
   "score_shift": {

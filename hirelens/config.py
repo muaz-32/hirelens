@@ -27,6 +27,7 @@ class Settings:
     embedder: str  # "fastembed" | "hash"
     embedding_model: str
     model_cache_dir: str | None
+    embed_threads: int
     max_upload_bytes: int
     max_pages: int
     max_chars: int
@@ -49,6 +50,7 @@ def get_settings() -> Settings:
         embedder=os.environ.get("HIRELENS_EMBEDDER", "fastembed"),
         embedding_model=os.environ.get("HIRELENS_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5"),
         model_cache_dir=os.environ.get("HIRELENS_MODEL_DIR") or None,
+        embed_threads=max(1, _int("HIRELENS_EMBED_THREADS", 1)),
         max_upload_bytes=_int("HIRELENS_MAX_UPLOAD_BYTES", 2_000_000),
         max_pages=_int("HIRELENS_MAX_PAGES", 4),
         max_chars=_int("HIRELENS_MAX_CHARS", 30_000),

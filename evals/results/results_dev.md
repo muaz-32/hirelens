@@ -39,7 +39,7 @@ Confusion (gold->predicted): medium->medium: 4, strong->strong: 5, weak->medium:
 
 ## Cost and latency per report
 
-- Mean LLM calls: 4.77 · tokens: 2,773 in / 1,061 out (estimated at 4 chars/token from the real prompts)
-- Projected list-price cost: $0.00120 on Groq, $0.00348 on Gemini 3.5 Flash-Lite. The app itself runs on free tiers.
-- Latency: mean 95 ms, p95 126 ms (local compute only; excludes LLM network time)
+- Mean LLM calls: 4.77 · tokens: 2,783 in / 1,061 out (estimated at 4 chars/token from the real prompts)
+- Projected list-price cost: $0.00121 on Groq, $0.00349 on Gemini 3.5 Flash-Lite. The app itself runs on free tiers.
+- Latency: mean 44 ms, p95 65 ms (local compute only; excludes LLM network time)
 - Structured-output retries: 22, local JSON repairs: 3 (the mock injects formatting faults on purpose)

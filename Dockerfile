@@ -1,5 +1,6 @@
 # Runs on Render (render.yaml) or anywhere: docker run -p 7860:7860 hirelens
 # Listens on $PORT when the platform sets it (Render does), else 7860.
+# One compute thread: on a CPU-quota'd free instance, a thread per host core is ~10-30x slower.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -8,6 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HIRELENS_MODEL_DIR=/app/models \
     HIRELENS_TRUST_PROXY=1 \
     PORT=7860 \
+    HIRELENS_EMBED_THREADS=1 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
     HF_HUB_DISABLE_TELEMETRY=1
 
 # Non-root user
