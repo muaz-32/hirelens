@@ -7,3 +7,6 @@ fastembed>=0.4
 python-multipart>=0.0.9
 sqlalchemy>=2.0
 psycopg[binary]>=3.2
+# FastAPI 0.165.1's telemetry calls opentelemetry's get_logger() with arguments that
+# opentelemetry-api 1.46.0 no longer accepts, so every request fails with a 500. Hold it back.
+opentelemetry-api<1.46
