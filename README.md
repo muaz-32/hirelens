@@ -198,4 +198,4 @@ tests/                  57 offline tests
 - **The detector can be evaded.** Novel phrasing in a borderline band and with no hidden text relies on the LLM classifier, and a determined attacker can probably get past it. The score itself still can't be steered by such text unless the extractor quotes it as evidence of a real skill. Text rendered invisible by other means (e.g. PDF render mode 3, images of text, clipping paths) is not detected yet.
 - **Keyword-level skills.** Matching works on skills, not on depth or quality of experience. "Used Kubernetes once" and "ran Kubernetes for five years" count the same.
 - **Not a hiring decision.** It's a screening aid. Automated screening can encode bias. A human should review every decision.
-- **Licensing.** PyMuPDF is AGPL-3.0. If you need a permissive licence, swap `documents.py` for pdfplumber (MIT).
+- **Licensing.** HireLens's own code is MIT (see [LICENSE](LICENSE)). It depends on PyMuPDF, which is AGPL-3.0, so a build or hosted service that includes PyMuPDF falls under the AGPL as a whole. If you need it fully permissive, swap `documents.py` for pdfplumber (MIT).
