@@ -1,8 +1,11 @@
 """FastAPI app: JSON API plus the static single-page UI.
 
-Privacy: uploaded files are read into memory, analysed and dropped with the request. Nothing
-is written to disk, and resume text is never logged or cached. (Only the three built-in sample
-reports are kept in memory, see analyze_sample.)
+Privacy, single-resume analysis: uploaded files are read into memory, analysed and dropped with
+the request. Nothing is written to disk, and resume text is never logged or cached. (Only the
+three built-in sample reports are kept in memory, see analyze_sample.)
+
+Batch screening (batch_api.py) does store resumes, as parsed text, until the batch expires
+(7 days by default) or its owner deletes it. See store.py.
 """
 
 from __future__ import annotations
@@ -17,6 +20,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
+from .batch import BatchWorker
+from .batch_api import _safe, make_router
 from .config import get_settings
 from .documents import DocumentError
 from .extraction import ExtractionError
@@ -25,6 +30,7 @@ from .llm.router import DailyBudget
 from .pipeline import HireLens, ResumeInput
 from .samples import SAMPLES
 from .schemas import Report
+from .store import store_from_env
 
 log = logging.getLogger("hirelens")
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -32,7 +38,9 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 settings = get_settings()
 budget = DailyBudget(settings.daily_llm_budget)
 limiter = RateLimiter(settings.rate_per_minute, settings.rate_per_day)
+store = store_from_env()
 _engine: HireLens | None = None
+_worker: BatchWorker | None = None
 # Sample reports are computed once per process and replayed: sample clicks are instant, don't
 # count against the rate limit and don't spend free-tier LLM quota. Samples hold no user data.
 _sample_reports: dict[str, Report] = {}
@@ -50,10 +58,25 @@ def engine() -> HireLens:
     return _engine
 
 
+def worker() -> BatchWorker:
+    global _worker
+    if _worker is None:
+        _worker = BatchWorker(store, engine(), settings, budget, lane_tpm=settings.lane_tpm)
+    return _worker
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):  # noqa: ANN201
     await run_in_threadpool(engine)  # load the embedding model before the first visitor arrives
+    try:
+        await run_in_threadpool(store.init)
+    except Exception:  # noqa: BLE001 - single-resume analysis works without the database
+        log.exception("database unavailable at start-up; batch screening will retry")
+    if settings.worker:
+        worker().start()
     yield
+    if _worker is not None:
+        _worker.stop()
 
 
 app = FastAPI(title="HireLens", version="1.0.0", docs_url="/api/docs", redoc_url=None, lifespan=lifespan)
@@ -110,6 +133,8 @@ def health() -> dict:
         "mode": "demo" if eng.router.is_demo else "live",
         "providers": [p.name for p in eng.router.providers] or ["mock"],
         "embedder": getattr(eng.embedder, "name", "unknown"),
+        "storage": store.kind,
+        "batch_mode": "live" if worker().live else "demo",
         "llm_budget_remaining_today": budget.remaining,
         "limits": {
             "max_upload_bytes": settings.max_upload_bytes,
@@ -117,6 +142,9 @@ def health() -> dict:
             "max_chars": settings.max_chars,
             "per_minute": settings.rate_per_minute,
             "per_day": settings.rate_per_day,
+            "batch_max": settings.batch_max,
+            "shortlist_max": 25,
+            "retention_days": store.retention_s // 86_400,
         },
     }
 
@@ -193,7 +221,17 @@ async def analyze(
     else:
         raise HTTPException(422, "Provide a resume as text or as a file.")
     _rate_limit(request)
-    return await run_in_threadpool(_run, job, resume)
+    report = await run_in_threadpool(_run, job, resume)
+    await run_in_threadpool(_count_single, request.headers.get("x-client-id"))
+    return report
+
+
+def _count_single(client_id: str | None) -> None:
+    _safe(store.touch_client, store.client_hash(client_id))
+    _safe(store.bump, "singles")
+
+
+app.include_router(make_router(store, worker, settings, _client_ip))
 
 
 @app.exception_handler(HTTPException)
@@ -204,6 +242,11 @@ async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/privacy")
+def privacy() -> FileResponse:
+    return FileResponse(STATIC / "privacy.html")
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

@@ -6,13 +6,13 @@
 
 ![HireLens demo: a resume PDF that looks clean hides instructions for the AI. HireLens flags it, highlights the hidden text, and keeps the score at 34 while an undefended LLM judge gives 100.](docs/hirelens-demo.gif)
 
-Paste a job description and a resume (or upload a PDF). HireLens returns:
+Upload a job description and every resume you received for it (PDFs, a folder, up to 100). HireLens screens all of them, reviews the shortlist in depth, and gives you a ranked table you can sort, filter and export. Or check a single resume on its own page. For each resume it returns:
 
 - **A match score (0-100)** with a breakdown (must-have skills, nice-to-have skills, experience, domain), matched and missing skills with evidence quoted from the resume, and three resume bullets rewritten for the job.
 - **A security verdict.** It checks for hidden white text, tiny fonts, off-page text, invisible Unicode, "ignore previous instructions", fake system prompts and notes addressed to an AI screener. Offending text is highlighted, and the report shows the score an unprotected screener would have given.
 - **A trace** of every step: model, tokens, latency, list-price cost, and whether a cache or the rule-based fast path avoided an LLM call.
 
-It runs on free tiers only (Groq first, Gemini as fallback). With no API keys it runs end to end on a deterministic offline model, so the demo, tests and evals all work without network access.
+It runs on free tiers only (Groq first, Gemini as fallback for single resumes). With no API keys it runs end to end on a deterministic offline model, so the demo, tests and evals all work without network access.
 
 ## Results
 
@@ -74,6 +74,21 @@ flowchart TD
     U -.-> R
 ```
 
+### Batch screening on free tiers
+
+Free LLM tiers cap tokens per minute and per day (Groq's free `openai/gpt-oss-20b`: 8K tokens a minute, 200K a day), and a full report uses several thousand tokens. Waiting longer doesn't raise a daily cap, so a batch is a two-stage funnel ([`batch.py`](hirelens/batch.py)):
+
+1. **Screen every resume, no LLM.** Parsing, hidden-text and injection detection (rules and embeddings; borderline cases are marked "suspicious"), skill extraction from the skill catalogue, semantic matching and the same deterministic score. It only costs CPU, so batch size isn't limited by quota.
+2. **Review the shortlist with the LLM.** The top N (0 to 25, chosen per batch) get the full single-resume pipeline. Anyone can request a full review of any other candidate from its panel.
+
+Reviews go through **lanes** that pace themselves under a tokens-per-minute budget. The shared lane uses the server's Groq key, and batches take turns on it (round-robin), so one big batch can't starve the others. A review that the free tier couldn't do properly (429, quota used up, provider down) is never saved with the offline model standing in: it goes back in the queue with a back-off, or until 00:05 UTC if the day's budget is spent. Users who want speed can paste their own free Groq key: their batch then gets its own lane, and the key is held in memory only, never written to the database or logs.
+
+Batch reviews use Groq only. Gemini's free tier lets Google use the content it receives, and batch uploads are other people's resumes.
+
+State lives in Postgres (a free [Neon](https://neon.com) database in production; SQLite locally) via plain SQL in [`store.py`](hirelens/store.py), so a batch survives restarts and the free instance going to sleep: work resumes when it wakes. Nothing polls the database on a timer, so Neon's free compute can suspend when the site is idle. Batches are deleted 7 days after creation. A batch has no owner account: its id is a 128-bit random token, and the link is the key.
+
+Public usage numbers on the home page (resumes screened, batches, distinct users, injections caught) come from per-day counters and a salted hash of a random id each browser makes up. No names, emails or IPs.
+
 ### Why the injection can't move the score
 
 The score is a fixed formula in [`scoring.py`](hirelens/scoring.py). No model ever outputs it. To change it, an attacker would have to change its inputs, and each input is guarded:
@@ -96,7 +111,7 @@ The comparison panel shows what happens without layers 1 to 3 and without the de
 | Fabrication guard | A rewritten bullet may not add a skill the resume doesn't show or a number that isn't in the original. Violations are fed back as validation errors. |
 | Cost control | Rule/embedding fast path (the LLM classifier ran for 12% of test resumes). Job-description extraction cache. Per-IP rate limits. A global daily LLM-call budget, after which the app degrades to demo mode. |
 | Semantic matching | Local `BAAI/bge-small-en-v1.5` via fastembed (ONNX, CPU). Bare product names embed poorly: "deep learning frameworks" scored 0.60 against "hypothesis testing" but only 0.59 against "PyTorch". So each skill is embedded with its category ("PyTorch (deep learning framework)"), which raises that pair to 0.90. |
-| Privacy | Uploads are processed in memory and dropped with the response. Nothing is written to disk or logged. Only job-description extractions are cached. |
+| Privacy | Single-resume uploads are processed in memory and dropped with the response. Batches store the parsed text (not the file) and the reports until the batch expires after 7 days or is deleted. Nothing is logged. See [/privacy](static/privacy.html). |
 
 ## Run locally
 
@@ -147,6 +162,7 @@ Render's free web service runs the Docker image as is. HireLens uses about 380 M
 1. Sign in at https://render.com with GitHub.
 2. Click **New → Blueprint** and pick this repository. `render.yaml` sets up a free Docker web service with `/api/health` as its health check.
 3. Optional: when Render asks for `GROQ_API_KEY` and `GEMINI_API_KEY`, paste your free keys. Leave them empty to run in demo mode.
+4. For batches that survive restarts, create a free Postgres database at https://neon.com (sign up, create a project, copy the connection string from **Connect**) and paste it as `DATABASE_URL`. Without it, batches are kept in a SQLite file inside the container and are lost when it restarts.
 
 Every push to `main` redeploys. Free services sleep after 15 minutes without traffic, and the next visitor waits about a minute while it starts. The three samples are computed once per start and then served from memory, so clicking them is instant and doesn't count against the rate limit.
 
@@ -168,6 +184,13 @@ docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
 | `HIRELENS_TRUST_PROXY` | `0` (`1` in Docker) | Read the client IP from `X-Forwarded-For` (needed behind Render's proxy). |
 | `PORT` | 7860 | Port the Docker image listens on. Render sets it. |
 | `HIRELENS_MODEL_DIR` | fastembed default | Where the embedding model lives. |
+| `DATABASE_URL` | unset | Postgres connection string for batches (e.g. Neon). Unset: SQLite (`hirelens.db`, or `/tmp/hirelens.db` in Docker). |
+| `HIRELENS_RETENTION_DAYS` | 7 | Days a batch is kept. |
+| `HIRELENS_BATCH_MAX` | 100 | Resumes per batch. |
+| `HIRELENS_LANE_TPM` | 7000 | Tokens per minute a review lane allows itself (Groq free tier: 8K). |
+| `HIRELENS_BATCH_PER_DAY` / `HIRELENS_UPLOAD_PER_DAY` | 40 / 2000 | Per-IP limits on new batches and uploads. |
+| `HIRELENS_STATS_SALT` | `hirelens` | Salt for the hash of anonymous browser ids. Set a random value in production. |
+| `HIRELENS_WORKER` | `1` | `0` turns off the background batch worker (tests drive it by hand). |
 | `HIRELENS_EMBED_THREADS` | 1 | ONNX threads for embeddings. Keep 1 on CPU-limited hosts (Render free: 0.1 CPU), where more threads are much slower; more helps a little on a dedicated machine. |
 
 ## Project layout
@@ -185,10 +208,13 @@ hirelens/
   pipeline.py           orchestration, undefended comparison, report
   llm/                  providers, router + budget, structured output, mock, pricing
   ontology.py           skill catalogue (canonical names, aliases, categories)
+  batch.py              batch funnel: local screen, review lanes, worker threads
+  batch_api.py          batch HTTP API
+  store.py              Postgres / SQLite storage, retention, anonymous usage counters
   app.py                FastAPI app, rate limits, upload limits
-static/                 single-page UI (vanilla JS, light/dark, mobile)
+static/                 the UI: vanilla JS modules, no build step, light/dark, mobile
 evals/                  dataset builder, tuner, runner, data, results
-tests/                  57 offline tests
+tests/                  63 offline tests
 ```
 
 ## Limitations

@@ -12,7 +12,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HIRELENS_EMBED_THREADS=1 \
     OMP_NUM_THREADS=1 \
     OPENBLAS_NUM_THREADS=1 \
-    HF_HUB_DISABLE_TELEMETRY=1
+    HF_HUB_DISABLE_TELEMETRY=1 \
+    HIRELENS_DB_URL=sqlite:////tmp/hirelens.db
 
 # Non-root user
 RUN useradd --create-home --uid 1000 user

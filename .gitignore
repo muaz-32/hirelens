@@ -10,3 +10,5 @@ evals/results/*_live.*
 portfolio/*.gif
 portfolio/*.webm
 portfolio/*.png
+hirelens.db
+hirelens.db-*

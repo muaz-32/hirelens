@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 from dataclasses import dataclass
 
@@ -35,6 +36,7 @@ from .trace import Tracer
 class ResumeInput:
     text: str | None = None
     pdf: bytes | None = None
+    doc: ParsedDocument | None = None  # already parsed (batch uploads are parsed once, at upload)
 
 
 class HireLens:
@@ -52,10 +54,18 @@ class HireLens:
         self.router = router or LLMRouter.from_settings(self.settings, budget)
         self.detector = InjectionDetector(self.embedder, self.params)
 
+    def with_router(self, router: LLMRouter) -> "HireLens":
+        """A copy that shares the embedder and detector but sends LLM calls through `router`."""
+        clone = copy.copy(self)
+        clone.router = router
+        return clone
+
     # ------------------------------------------------------------------------------------
     def parse(self, resume: ResumeInput, tracer: Tracer) -> ParsedDocument:
         with tracer.step("parse + sanitise", "code") as row:
-            if resume.pdf is not None:
+            if resume.doc is not None:
+                doc = resume.doc
+            elif resume.pdf is not None:
                 doc = parse_pdf(resume.pdf, self.settings.max_pages)
             else:
                 doc = parse_text(resume.text or "")

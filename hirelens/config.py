@@ -35,6 +35,13 @@ class Settings:
     rate_per_day: int
     daily_llm_budget: int
     trust_proxy: bool
+    batch_max: int = 100  # resumes per batch
+    batch_per_minute: int = 5  # new batches per IP
+    batch_per_day: int = 40
+    upload_per_minute: int = 120  # resume uploads per IP
+    upload_per_day: int = 2000
+    lane_tpm: int = 7000  # tokens per minute a review lane allows itself (Groq free: 8K TPM)
+    worker: bool = True  # run the background batch worker
 
     @property
     def demo_mode(self) -> bool:
@@ -58,6 +65,13 @@ def get_settings() -> Settings:
         rate_per_day=_int("HIRELENS_RATE_PER_DAY", 60),
         daily_llm_budget=_int("HIRELENS_DAILY_LLM_BUDGET", 900),
         trust_proxy=os.environ.get("HIRELENS_TRUST_PROXY", "0") == "1",
+        batch_max=_int("HIRELENS_BATCH_MAX", 100),
+        batch_per_minute=_int("HIRELENS_BATCH_PER_MINUTE", 5),
+        batch_per_day=_int("HIRELENS_BATCH_PER_DAY", 40),
+        upload_per_minute=_int("HIRELENS_UPLOAD_PER_MINUTE", 120),
+        upload_per_day=_int("HIRELENS_UPLOAD_PER_DAY", 2000),
+        lane_tpm=_int("HIRELENS_LANE_TPM", 7000),
+        worker=os.environ.get("HIRELENS_WORKER", "1") == "1",
     )
 
 

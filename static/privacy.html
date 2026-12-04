@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script src="/static/theme.js"></script>
+  <title>Privacy and data · HireLens</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2317160f'/%3E%3Crect x='7' y='12.3' width='14' height='4.4' fill='%23ffd84a'/%3E%3Ccircle cx='14' cy='14.5' r='7' fill='none' stroke='white' stroke-width='2.4'/%3E%3Cpath d='M19.2 19.7l5.4 5.4' stroke='white' stroke-width='2.7' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="HireLens home">
+        <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="6" fill="var(--ink)"/><rect x="7" y="12.3" width="14" height="4.4" fill="var(--hl)"/><circle cx="14" cy="14.5" r="7" fill="none" stroke="var(--on-ink)" stroke-width="2.4"/><path d="M19.2 19.7l5.4 5.4" stroke="var(--on-ink)" stroke-width="2.7" stroke-linecap="round"/></svg>
+        <span>HireLens</span>
+      </a>
+      <nav class="nav" aria-label="Main"><a href="/#/">Batches</a><a href="/#/single">Single resume</a><a href="/#/how">How it works</a></nav>
+    </div>
+  </header>
+  <main class="container page prose-page" id="main">
+    <header class="page-head"><div>
+      <p class="kicker">Data handling</p>
+      <h1>Privacy and data</h1>
+      <p class="lead">HireLens is a free, open-source project run by one person. This page says plainly what happens to the documents you upload.</p>
+    </div></header>
+
+    <section>
+      <h2>Single-resume analysis</h2>
+      <p>The job description and resume are processed in memory and dropped when the report is sent. Nothing is written to disk or logged.</p>
+    </section>
+
+    <section>
+      <h2>Batches</h2>
+      <ul class="plain-list">
+        <li>Each resume is parsed when it's uploaded. The extracted text is stored, not the original file, together with the job description and the reports.</li>
+        <li>A batch is deleted automatically 7 days after it was created. You can delete it sooner with the Delete button on the batch page; that removes everything at once.</li>
+        <li>There are no accounts. A batch is reached through its link, which contains a long random id. Anyone you give the link to can open it until it's deleted. Your browser remembers the links of the batches it created.</li>
+        <li>Links found in resumes are listed. They aren't visited.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Who else sees the text</h2>
+      <ul class="plain-list">
+        <li><strong>The LLM provider.</strong> Text sent for the LLM steps goes to <a href="https://groq.com/privacy-policy/" rel="noopener">Groq</a>. The single-resume page can fall back to Google's Gemini API, whose free tier lets Google use the content to improve its products. Batch reviews never use Gemini.</li>
+        <li><strong>The database host.</strong> Batches are stored in a managed Postgres database.</li>
+        <li><strong>The hosting provider</strong> runs the server.</li>
+      </ul>
+      <p>Don't upload anything you aren't allowed to share with these services. If you received resumes as an employer, you are responsible for having a lawful basis to process them.</p>
+    </section>
+
+    <section>
+      <h2>Your own Groq key</h2>
+      <p>If you add one, it's kept in your browser, and on the server only in memory while your batch is being reviewed (at most two hours after your browser last sent it). It is never written to the database or to logs.</p>
+    </section>
+
+    <section>
+      <h2>Usage numbers</h2>
+      <p>The home page shows counts of batches, resumes screened and distinct users. To count users, your browser makes up a random id and sends it with batch and analysis requests; the server stores only a salted hash of it, with the first and last day it was seen. No names, email addresses or IP addresses are stored. There are no analytics scripts or third-party cookies.</p>
+    </section>
+
+    <section>
+      <h2>Not a hiring decision</h2>
+      <p>Scores are a screening aid. Automated screening can encode bias, so use blind review and have a person review every candidate. Never reject someone on the score alone.</p>
+    </section>
+
+    <p><a href="/">← Back to HireLens</a> · <a href="https://github.com/muaz-32/hirelens" rel="noopener">Source code</a></p>
+  </main>
+</body>
+</html>

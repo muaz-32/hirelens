@@ -1,10 +1,14 @@
 import os
+import tempfile
 
 # Tests are offline: no API keys, deterministic mock model. Set before hirelens is imported.
 os.environ["HIRELENS_DEMO"] = "1"
 os.environ.setdefault("HIRELENS_RATE_PER_MINUTE", "1000")
 os.environ.setdefault("HIRELENS_RATE_PER_DAY", "100000")
 os.environ["HIRELENS_TRUST_PROXY"] = "1"
+# A throwaway SQLite database; tests drive the batch worker by hand instead of its threads.
+os.environ["HIRELENS_DB_URL"] = os.environ.get("HIRELENS_TEST_DB_URL") or f"sqlite:///{tempfile.mkdtemp(prefix='hirelens-test-')}/test.db"
+os.environ["HIRELENS_WORKER"] = "0"
 
 import datetime as dt  # noqa: E402
 
