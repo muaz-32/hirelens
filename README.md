@@ -165,6 +165,7 @@ Render's free web service runs the Docker image as is. HireLens uses about 380 M
 2. Click **New → Blueprint** and pick this repository. `render.yaml` sets up a free Docker web service with `/api/health` as its health check.
 3. Optional: when Render asks for `GROQ_API_KEY` and `GEMINI_API_KEY`, paste your free keys. Leave them empty to run in demo mode.
 4. For batches that survive restarts, create a free Postgres database at https://neon.com (sign up, create a project, copy the connection string from **Connect**) and paste it as `DATABASE_URL`. Without it, batches are kept in a SQLite file inside the container and are lost when it restarts.
+5. Optional, a custom domain (for example a free `hirelens.is-a.dev` from [is-a.dev](https://github.com/is-a-dev/register), whose Render guide uses an A record to `216.24.57.1`): add it under **Settings → Custom Domains** in Render, then set `HIRELENS_PUBLIC_URL` to it. Canonical links, the sitemap, link previews and `llms.txt` switch to the new address, and page requests to the old `*.onrender.com` address get a permanent redirect there (API calls, static files and the health check are not redirected).
 
 Every push to `main` redeploys. Free services sleep after 15 minutes without traffic, and the next visitor waits about a minute while it starts. The three samples are computed once per start and then served from memory, so clicking them is instant and doesn't count against the rate limit.
 
@@ -193,7 +194,7 @@ docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
 | `HIRELENS_BATCH_PER_DAY` / `HIRELENS_UPLOAD_PER_DAY` | 40 / 2000 | Per-IP limits on new batches and uploads. |
 | `HIRELENS_ADMIN_TOKEN` | unset | Turns on the private usage dashboard at `/admin` (16+ characters). Unset: the dashboard's API is off. |
 | `HIRELENS_STATS_SALT` | `hirelens` | Salt for the hash of anonymous browser ids. Set a random value in production. |
-| `HIRELENS_PUBLIC_URL` | `https://hirelens-0pt5.onrender.com` | Canonical origin used in canonical links, Open Graph tags, the sitemap and `llms.txt`. Set it when moving to a custom domain. |
+| `HIRELENS_PUBLIC_URL` | `https://hirelens-0pt5.onrender.com` | Canonical origin used in canonical links, Open Graph tags, the sitemap and `llms.txt`. Set it when moving to a custom domain; page requests to `*.onrender.com` then redirect (301) to it. |
 | `HIRELENS_WORKER` | `1` | `0` turns off the background batch worker (tests drive it by hand). |
 | `HIRELENS_EMBED_THREADS` | 1 | ONNX threads for embeddings. Keep 1 on CPU-limited hosts (Render free: 0.1 CPU), where more threads are much slower; more helps a little on a dedicated machine. |
 

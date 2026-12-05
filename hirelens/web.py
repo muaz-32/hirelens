@@ -17,6 +17,7 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -355,9 +356,34 @@ def make_web_router() -> APIRouter:
     return r
 
 
+def canonical_redirect(host: str, method: str, path: str, query: str) -> str | None:
+    """Where to send a request that reached the site by its old Render address, or None.
+
+    Once HIRELENS_PUBLIC_URL names another domain (e.g. https://hirelens.is-a.dev), page requests
+    to *.onrender.com get a permanent redirect there, so search engines index one address and
+    links shared earlier keep working (browsers keep the #fragment, so /batch#<id> links survive).
+    API calls, static files and Render's health check are left alone.
+    """
+    public = urlsplit(site_url())
+    host = host.split(":")[0].lower()
+    if method not in ("GET", "HEAD") or not host.endswith(".onrender.com") or host == (public.hostname or ""):
+        return None
+    if path.startswith(("/api/", "/static/")):
+        return None
+    return f"{public.scheme}://{public.netloc}{path}" + (f"?{query}" if query else "")
+
+
 def install(app: FastAPI) -> None:
-    """Add the pages, and an HTML 404 for page URLs (API and static paths keep JSON errors)."""
+    """Add the pages, the redirect to the canonical domain, and an HTML 404 for page URLs
+    (API and static paths keep JSON errors)."""
     app.include_router(make_web_router())
+
+    @app.middleware("http")
+    async def to_canonical_domain(request: Request, call_next):  # noqa: ANN001, ANN202
+        target = canonical_redirect(request.headers.get("host", ""), request.method, request.url.path, request.url.query)
+        if target:
+            return RedirectResponse(target, status_code=301, headers={"Cache-Control": "public, max-age=3600"})
+        return await call_next(request)
 
     @app.exception_handler(StarletteHTTPException)
     async def not_found(request: Request, exc: StarletteHTTPException) -> Response:

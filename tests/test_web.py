@@ -91,3 +91,24 @@ def test_public_url_is_configurable(monkeypatch):
     monkeypatch.setenv("HIRELENS_PUBLIC_URL", "https://hirelens.example.dev/")
     html = web.render(web.BY_PATH["/how-it-works"], web.site_url())
     assert '<link rel="canonical" href="https://hirelens.example.dev/how-it-works">' in html
+
+
+OLD_HOST = {"host": "hirelens-0pt5.onrender.com"}
+
+
+def test_old_render_address_redirects_to_the_custom_domain(client, monkeypatch):
+    monkeypatch.setenv("HIRELENS_PUBLIC_URL", "https://hirelens.is-a.dev")
+    r = client.get("/how-it-works?utm_source=resume", headers=OLD_HOST, follow_redirects=False)
+    assert r.status_code == 301 and r.headers["location"] == "https://hirelens.is-a.dev/how-it-works?utm_source=resume"
+    assert client.get("/batch", headers=OLD_HOST, follow_redirects=False).headers["location"] == "https://hirelens.is-a.dev/batch"
+    # left alone: the API (incl. Render's health check), static files, non-GET requests, the new host itself
+    assert client.get("/api/health", headers=OLD_HOST).status_code == 200
+    assert client.get("/static/styles.css", headers=OLD_HOST).status_code == 200
+    assert client.post("/api/visit", json={"path": "/"}, headers=OLD_HOST).status_code == 204
+    assert client.get("/", headers={"host": "hirelens.is-a.dev"}, follow_redirects=False).status_code == 200
+    assert client.get("/", follow_redirects=False).status_code == 200  # local / test host
+
+
+def test_no_redirect_while_render_is_the_public_address(client, monkeypatch):
+    monkeypatch.delenv("HIRELENS_PUBLIC_URL", raising=False)  # default: the onrender.com address
+    assert client.get("/", headers=OLD_HOST, follow_redirects=False).status_code == 200
