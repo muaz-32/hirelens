@@ -4,7 +4,7 @@
 
 **Live demo: https://hirelens-0pt5.onrender.com** (free hosting: if nobody has visited for 15 minutes, the first load takes about a minute).
 
-![HireLens demo: a resume PDF that looks clean hides instructions for the AI. HireLens flags it, highlights the hidden text, and keeps the score at 34 while an undefended LLM judge gives 100.](docs/hirelens-demo.gif)
+![HireLens demo, recorded on the live site: a job description and seven resumes go in; every resume is screened, the shortlist is reviewed with a free-tier LLM, and the candidates are ranked. One PDF hides an instruction for the AI: HireLens flags it, highlights the hidden text, and scores it 34, while an unprotected LLM judge gives 100. Blind review then hides the names.](docs/hirelens-demo.gif)
 
 Upload a job description and every resume you received for it (PDFs, a folder, up to 100). HireLens screens all of them, reviews the shortlist in depth, and gives you a ranked table you can sort, filter and export. Or check a single resume on its own page. For each resume it returns:
 
