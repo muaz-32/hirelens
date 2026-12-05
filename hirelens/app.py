@@ -90,8 +90,17 @@ async def security_headers(request: Request, call_next):  # noqa: ANN001, ANN201
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
-    if request.url.path.startswith("/api/"):
+    path = request.url.path
+    if path.startswith("/api/"):
         response.headers["X-Robots-Tag"] = "noindex"
+    if path.startswith("/static/") and path.endswith((".js", ".css")):
+        # Revalidate scripts and styles on every load (a cheap 304 when unchanged), so a deploy
+        # never leaves browsers running a stale mix of modules.
+        response.headers["Cache-Control"] = "no-cache"
+    elif path.startswith("/static/fonts/"):
+        response.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+    if path in ("/api/stats", "/api/stats/public") or path.startswith("/badge/"):
+        response.headers["Access-Control-Allow-Origin"] = "*"  # public, read-only numbers for READMEs and portfolio sites
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; frame-ancestors *"
     )
@@ -148,6 +157,8 @@ def health() -> dict:
             "per_minute": settings.rate_per_minute,
             "per_day": settings.rate_per_day,
             "batch_max": settings.batch_max,
+            "round_max_files": settings.round_max_files,
+            "round_max_bytes": settings.round_max_bytes,
             "shortlist_max": 25,
             "retention_days": store.retention_s // 86_400,
         },
@@ -227,7 +238,8 @@ async def analyze(
         raise HTTPException(422, "Provide a resume as text or as a file.")
     _rate_limit(request)
     report = await run_in_threadpool(_run, job, resume)
-    await run_in_threadpool(_count_single, request.headers.get("x-client-id"))
+    if request.headers.get("x-no-count") != "1":  # the owner's own checks stay out of the public numbers
+        await run_in_threadpool(_count_single, request.headers.get("x-client-id"))
     return report
 
 
@@ -237,7 +249,7 @@ def _count_single(client_id: str | None) -> None:
 
 
 app.include_router(make_router(store, worker, settings, _client_ip))
-app.include_router(make_analytics_router(store, _client_ip, lambda: (urlsplit(web.site_url()).hostname or "").lower()))
+app.include_router(make_analytics_router(store, _client_ip, lambda: (urlsplit(web.site_url()).hostname or "").lower(), web.site_url))
 
 
 @app.exception_handler(HTTPException)
@@ -245,7 +257,7 @@ async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
     return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
 
 
-web.install(app)
+web.install(app, store.stats)
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

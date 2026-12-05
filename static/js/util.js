@@ -115,6 +115,9 @@ export function clientId() {
 
 export async function api(path, { method = "GET", json, body, headers = {}, signal } = {}) {
   const opts = { method, headers: { "X-Client-Id": clientId(), ...headers }, signal };
+  // The site owner can switch off counting for their own devices (on /admin): their batches and
+  // checks then stay out of the public usage numbers.
+  if (store.get("hirelens-no-track")) opts.headers["X-No-Count"] = "1";
   if (json !== undefined) {
     opts.body = JSON.stringify(json);
     opts.headers["Content-Type"] = "application/json";

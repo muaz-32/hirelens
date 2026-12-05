@@ -50,12 +50,11 @@ def test_batch_end_to_end(client):
     assert upload(client, bid, "tool.exe", b"MZ" + b"0" * 200).status_code == 422
 
     assert client.post(f"/api/batches/{bid}/start", headers=CLIENT).json()["status"] == "running"
-    assert upload(client, bid, "late.txt", RESUME_WEAK.encode() + b" extra").status_code == 409
     drain(app_module.worker())
 
     b = client.get(f"/api/batches/{bid}").json()
     assert b["status"] == "done", b
-    assert b["counts"] == {"total": 3, "screened": 3, "to_screen": 0, "reviewed": 2, "to_review": 0, "reviewing": 0, "failed": 0}
+    assert b["counts"] == {"total": 3, "screened": 3, "to_screen": 0, "reviewed": 2, "to_review": 0, "reviewing": 0, "failed": 0, "not_started": 0}
     by_file = {c["filename"]: c for c in b["candidates"]}
     # screening ranks the real ML engineer first; the hidden keywords don't lift the analyst
     assert by_file["strong.txt"]["screen"]["score"] > by_file["injected.pdf"]["screen"]["score"]
@@ -170,3 +169,41 @@ def test_rate_limited_review_is_retried_not_saved_degraded(engine, tmp_path):
     assert row.status == REVIEWED and row.error is None
     assert store.batch(b.id).status == "done"
     assert SCREENED  # imported for readability of states
+
+
+def test_resumes_can_be_added_in_rounds(client):
+    bid = client.post("/api/batches", json={"job_text": JD_ML, "shortlist": 1}, headers=CLIENT).json()["id"]
+    upload(client, bid, "weak.txt", RESUME_WEAK.encode())
+    client.post(f"/api/batches/{bid}/start", headers=CLIENT)
+    drain(app_module.worker())
+    first = client.get(f"/api/batches/{bid}").json()
+    assert first["status"] == "done" and first["counts"]["reviewed"] == 1
+    assert client.post(f"/api/batches/{bid}/start").status_code == 422  # nothing new to start
+
+    # round 2: a much stronger candidate takes the single shortlist place and gets reviewed
+    assert upload(client, bid, "strong.txt", RESUME_STRONG.encode()).status_code == 201
+    assert client.get(f"/api/batches/{bid}").json()["counts"]["not_started"] == 1
+    assert client.post(f"/api/batches/{bid}/start", headers=CLIENT).json()["status"] == "running"
+    drain(app_module.worker())
+    b = client.get(f"/api/batches/{bid}").json()
+    by_file = {c["filename"]: c for c in b["candidates"]}
+    assert b["status"] == "done" and by_file["strong.txt"]["status"] == "reviewed"
+    assert by_file["weak.txt"]["status"] == "reviewed"  # already reviewed in round 1; kept
+    assert b["room"]["files"] == app_module.settings.batch_max - 2
+
+
+def test_owner_batches_stay_out_of_the_public_numbers(client):
+    def stats():
+        return app_module.store.stats()
+
+    start = stats()
+    owner = {**CLIENT, "x-no-count": "1"}
+    bid = client.post("/api/batches", json={"job_text": JD_ML, "shortlist": 0}, headers=owner).json()["id"]
+    upload(client, bid, "strong.txt", RESUME_STRONG.encode())
+    client.post(f"/api/batches/{bid}/start", headers=owner)
+    drain(app_module.worker())
+    assert client.get(f"/api/batches/{bid}").json()["status"] == "done"
+    end = stats()
+    assert (end["batches"], end["resumes"]) == (start["batches"], start["resumes"])
+    client.post("/api/analyze", data={"job_text": JD_ML, "resume_text": RESUME_STRONG}, headers=owner)
+    assert stats()["singles"] == start["singles"]

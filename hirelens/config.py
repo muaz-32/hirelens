@@ -35,7 +35,11 @@ class Settings:
     rate_per_day: int
     daily_llm_budget: int
     trust_proxy: bool
-    batch_max: int = 100  # resumes per batch
+    batch_max: int = 300  # resumes per batch, added in rounds
+    round_max_files: int = 100  # files per upload round (checked in the browser)
+    round_max_bytes: int = 100_000_000  # bytes per upload round
+    batch_max_bytes: int = 300_000_000  # bytes uploaded to one batch in total
+    llm_max_chars: int = 16_000  # resume text sent to the LLM (~4K tokens); longer text is cut for the LLM only
     batch_per_minute: int = 5  # new batches per IP
     batch_per_day: int = 40
     upload_per_minute: int = 120  # resume uploads per IP
@@ -58,14 +62,18 @@ def get_settings() -> Settings:
         embedding_model=os.environ.get("HIRELENS_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5"),
         model_cache_dir=os.environ.get("HIRELENS_MODEL_DIR") or None,
         embed_threads=max(1, _int("HIRELENS_EMBED_THREADS", 1)),
-        max_upload_bytes=_int("HIRELENS_MAX_UPLOAD_BYTES", 2_000_000),
-        max_pages=_int("HIRELENS_MAX_PAGES", 4),
+        max_upload_bytes=_int("HIRELENS_MAX_UPLOAD_BYTES", 10_000_000),
+        max_pages=_int("HIRELENS_MAX_PAGES", 10),
         max_chars=_int("HIRELENS_MAX_CHARS", 30_000),
         rate_per_minute=_int("HIRELENS_RATE_PER_MINUTE", 6),
         rate_per_day=_int("HIRELENS_RATE_PER_DAY", 60),
         daily_llm_budget=_int("HIRELENS_DAILY_LLM_BUDGET", 900),
         trust_proxy=os.environ.get("HIRELENS_TRUST_PROXY", "0") == "1",
-        batch_max=_int("HIRELENS_BATCH_MAX", 100),
+        batch_max=_int("HIRELENS_BATCH_MAX", 300),
+        round_max_files=_int("HIRELENS_ROUND_MAX_FILES", 100),
+        round_max_bytes=_int("HIRELENS_ROUND_MAX_BYTES", 100_000_000),
+        batch_max_bytes=_int("HIRELENS_BATCH_MAX_BYTES", 300_000_000),
+        llm_max_chars=_int("HIRELENS_LLM_MAX_CHARS", 16_000),
         batch_per_minute=_int("HIRELENS_BATCH_PER_MINUTE", 5),
         batch_per_day=_int("HIRELENS_BATCH_PER_DAY", 40),
         upload_per_minute=_int("HIRELENS_UPLOAD_PER_MINUTE", 120),

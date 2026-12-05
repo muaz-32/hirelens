@@ -19,7 +19,7 @@
 
   <section aria-labelledby="batch-how-title">
     <h2 id="batch-how-title">Screening a batch on free tiers</h2>
-    <p>The LLM runs on free API tiers, which allow a limited number of tokens per minute and per day. So a batch is a funnel. Every resume gets the local screen: the document checks from step 1 and the score from step 3, with skills read by rules from a skill catalogue instead of by the LLM. That costs no quota, so a batch can hold up to 100 resumes. Only the shortlist, the top 0 to 25 resumes you choose, gets the full review with the LLM, and you can request the full review for any other candidate.</p>
+    <p>The LLM runs on free API tiers, which allow a limited number of tokens per minute and per day. So a batch is a funnel. Every resume gets the local screen: the document checks from step 1 and the score from step 3, with skills read by rules from a skill catalogue instead of by the LLM. That costs no quota, so a batch can hold up to 300 resumes, uploaded in rounds of up to 100 files and 100 MB; new rounds are ranked together with the earlier ones. Only the shortlist, the top 0 to 25 resumes you choose, gets the full review with the LLM, and you can request the full review for any other candidate.</p>
     <p>Reviews from everyone share the free quota fairly, one turn per batch at a time. If the quota runs out, reviews wait and resume later rather than falling back to a weaker model. With your own free Groq key, your batch's reviews run on your quota instead. Batch reviews use Groq only; the single-resume page may fall back to Gemini, whose free tier allows Google to use the content it receives.</p>
   </section>
 

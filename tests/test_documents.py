@@ -24,10 +24,11 @@ def test_clean_pdf_has_no_hidden_text():
     assert "Built dashboards in Tableau" in doc.visible_text
 
 
-def test_page_limit_and_garbage():
+def test_long_pdfs_are_read_up_to_the_page_limit_and_garbage_is_refused():
     long_text = "\n".join(f"- line {i} with some words to fill the page" for i in range(400))
-    with pytest.raises(DocumentError):
-        parse_pdf(render_pdf(long_text), max_pages=2)
+    doc = parse_pdf(render_pdf(long_text), max_pages=2)
+    assert doc.pages > 2 and "line 0 " in doc.full_text and "line 399" not in doc.full_text
+    assert any("Only the first 2 of" in n for n in doc.notes)
     with pytest.raises(DocumentError):
         parse_pdf(b"%PDF-1.4 not really a pdf")
 

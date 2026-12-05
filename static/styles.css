@@ -464,6 +464,9 @@ dialog::backdrop { background: rgb(17 17 14 / 0.5); overflow: hidden; overscroll
 dialog.confirm[open] { width: min(100% - 32px, 420px); padding: 24px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); }
 dialog.confirm h1 { font-size: 1.3rem; margin-bottom: 8px; }
 dialog.confirm form { margin-top: 20px; }
+dialog.add-dialog[open] { width: min(100% - 32px, 640px); display: grid; gap: 12px; max-height: calc(100dvh - 48px); overflow: auto; }
+dialog.add-dialog h1 { margin-bottom: 0; }
+dialog.add-dialog .actions-row { margin-top: 4px; }
 
 /* toasts (popover="manual", stacked bottom-right) */
 .toast { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(380px, calc(100vw - 32px)); display: flex; align-items: flex-start; gap: 10px; padding: 12px 10px 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--ink); background: var(--surface); color: var(--text); box-shadow: 4px 4px 0 var(--hl); font-size: 0.875rem;
@@ -522,7 +525,16 @@ dialog.confirm form { margin-top: 20px; }
 
 /* ---------- private usage dashboard (/admin) ---------- */
 /* Chart colours, validated with the dataviz palette checker (CVD and contrast) on both surfaces. */
-.admin-page { --series-1: light-dark(#2f6db5, #3987e5); --series-2: light-dark(#c27c0e, #c98500); }
+.admin-page, .stats-page { --series-1: light-dark(#2f6db5, #3987e5); --series-2: light-dark(#c27c0e, #c98500); }
+#stats-app { display: grid; gap: 16px; transition: opacity 0.2s; }
+#stats-app.loading { opacity: 0.55; }
+.public-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.public-kpis .kpi:nth-child(4) { border-left: 0; }
+.public-kpis .kpi:nth-child(n + 4) { border-top: 1px solid var(--border); }
+.public-kpis .kpi-value { font-variant-numeric: normal; }
+.badge-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.snippet { margin: 0; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow-x: auto; font: 0.8rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.stats-page h3 { margin-top: 6px; }
 #admin-app { display: grid; gap: 20px; transition: opacity 0.2s; }
 #admin-app.loading #admin-body { opacity: 0.55; }
 #admin-body { display: grid; gap: 20px; }
@@ -570,6 +582,10 @@ svg.chart:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .usage-table tfoot td, .usage-table tfoot th { border-top: 1px solid var(--border-strong); font-weight: 600; }
 @media (max-width: 1100px) { .admin-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } .admin-kpis .kpi:nth-child(4) { border-left: 0; } .admin-kpis .kpi:nth-child(n + 4) { border-top: 1px solid var(--border); } }
 @media (max-width: 640px) {
+  .public-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .public-kpis .kpi:nth-child(n) { border-left: 1px solid var(--border); border-top: 0; }
+  .public-kpis .kpi:nth-child(odd) { border-left: 0; }
+  .public-kpis .kpi:nth-child(n + 3) { border-top: 1px solid var(--border); }
   .admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-kpis .kpi:nth-child(n) { border-left: 1px solid var(--border); border-top: 0; }
   .admin-kpis .kpi:nth-child(odd) { border-left: 0; }

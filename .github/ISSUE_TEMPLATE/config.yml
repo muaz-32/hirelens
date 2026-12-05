@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/muaz-32/hirelens/security/advisories/new
+    about: Report vulnerabilities privately, not in a public issue.
+  - name: Try HireLens
+    url: https://hirelens-0pt5.onrender.com/
+    about: The live site (free, no sign-up).

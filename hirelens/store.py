@@ -111,6 +111,14 @@ SCHEMA = [
     "CREATE TABLE IF NOT EXISTS daily_salt (day TEXT PRIMARY KEY, salt TEXT NOT NULL)",
 ]
 
+# Columns added after the first release. ALTER TABLE ... ADD COLUMN has no portable IF NOT EXISTS,
+# so each runs on its own and an "already exists" error is ignored.
+MIGRATIONS = [
+    "ALTER TABLE batches ADD COLUMN upload_bytes BIGINT NOT NULL DEFAULT 0",
+    # 0 = the site owner's own batch: left out of the public usage numbers
+    "ALTER TABLE batches ADD COLUMN counted INTEGER NOT NULL DEFAULT 1",
+]
+
 # Candidate states. Screening is local (no LLM); review is the full pipeline with the LLM.
 UPLOADED, SCREEN_QUEUED, SCREENING, SCREENED = "uploaded", "screen_queued", "screening", "screened"
 REVIEW_QUEUED, REVIEWING, REVIEWED, FAILED = "review_queued", "reviewing", "reviewed", "failed"
@@ -184,6 +192,13 @@ class Store:
             with self.engine.begin() as c:
                 for stmt in SCHEMA:
                     c.execute(text(stmt))
+            for stmt in MIGRATIONS:
+                try:
+                    with self.engine.begin() as c:
+                        c.execute(text(stmt))
+                except Exception as exc:  # noqa: BLE001
+                    if "duplicate" not in str(exc).lower() and "already exists" not in str(exc).lower():
+                        raise
             self._ready = True
 
     def _rows(self, sql: str, **params: Any) -> list[Row]:
@@ -201,15 +216,16 @@ class Store:
             return c.execute(text(sql), params).rowcount
 
     # -- batches ----------------------------------------------------------------------------
-    def create_batch(self, job_text: str, shortlist: int, blind: bool, client_hash: str | None) -> Row:
+    def create_batch(self, job_text: str, shortlist: int, blind: bool, client_hash: str | None, counted: bool = True) -> Row:
         bid, t = new_id(), now()
         self._exec(
-            "INSERT INTO batches (id, created_at, updated_at, expires_at, status, job_text, shortlist, blind, client_hash) "
-            "VALUES (:id, :t, :t, :exp, :st, :job, :sl, :blind, :ch)",
-            id=bid, t=t, exp=t + self.retention_s, st=DRAFT, job=job_text, sl=shortlist, blind=int(blind), ch=client_hash,
+            "INSERT INTO batches (id, created_at, updated_at, expires_at, status, job_text, shortlist, blind, client_hash, counted) "
+            "VALUES (:id, :t, :t, :exp, :st, :job, :sl, :blind, :ch, :counted)",
+            id=bid, t=t, exp=t + self.retention_s, st=DRAFT, job=job_text, sl=shortlist, blind=int(blind), ch=client_hash, counted=int(counted),
         )
-        self.bump("batches")
-        if client_hash:
+        if counted:
+            self.bump("batches")
+        if client_hash and counted:
             self._exec("UPDATE clients SET batches = batches + 1 WHERE hash = :h", h=client_hash)
         return self.batch(bid)  # type: ignore[return-value]
 
@@ -233,9 +249,10 @@ class Store:
             return c.execute(text("DELETE FROM batches WHERE expires_at <= :t"), {"t": t}).rowcount
 
     # -- candidates -------------------------------------------------------------------------
-    def add_candidate(self, bid: str, filename: str, doc_json: str, text_hash: str, name: str | None, links: list[dict]) -> Row:
+    def add_candidate(self, bid: str, filename: str, doc_json: str, text_hash: str, name: str | None, links: list[dict], size: int = 0) -> Row:
         cid, t = new_id(9), now()
         with self.engine.begin() as c:
+            c.execute(text("UPDATE batches SET upload_bytes = upload_bytes + :n WHERE id = :b"), {"n": size, "b": bid})
             seq = c.execute(text("SELECT COALESCE(MAX(seq), 0) + 1 FROM candidates WHERE batch_id = :b"), {"b": bid}).scalar_one()
             c.execute(
                 text(
@@ -365,6 +382,13 @@ class Store:
         out["users"] = int(users.users) if users else 0
         out["returning_users"] = int(users.repeat_users) if users else 0
         out["active_this_week"] = int(users.active_week) if users else 0
+        traffic = self._one(
+            "SELECT COALESCE(SUM(pageviews),0) AS pageviews, COALESCE(SUM(visitors),0) AS visitors, MIN(day) AS since FROM traffic_daily"
+        )
+        out["pageviews"] = int(traffic.pageviews) if traffic else 0
+        out["visitors"] = int(traffic.visitors) if traffic else 0  # unique per day, summed over days
+        if traffic and traffic.since and (not out["since"] or traffic.since < out["since"]):
+            out["since"] = traffic.since
         return out
 
 

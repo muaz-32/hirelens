@@ -361,9 +361,10 @@ class BatchWorker:
             self.store.update_candidate(
                 row.id, status=SCREENED, screen_json=json.dumps(result), screen_score=result["score"], verdict=result["verdict"], error=None
             )
-            self.store.bump("resumes")
-            if result["verdict"] == "injection":
-                self.store.bump("injections")
+            if batch.counted:  # the site owner's own batches stay out of the public numbers
+                self.store.bump("resumes")
+                if result["verdict"] == "injection":
+                    self.store.bump("injections")
         except Exception as exc:  # noqa: BLE001
             log.warning("screening failed: %s", type(exc).__name__)
             self.store.update_candidate(row.id, status=FAILED, error="Could not screen this resume.")
@@ -423,13 +424,16 @@ class BatchWorker:
             return
         counts = self.store.pending_counts(batch_id)
         if batch.status == RUNNING and not counts.get(SCREEN_QUEUED) and not counts.get(SCREENING):
+            # The shortlist is the top N of the whole batch by screening score, so a later round of
+            # uploads only adds reviews for newcomers that rank into it.
             ranked = sorted(
-                (c for c in self.store.candidates(batch_id) if c.status == SCREENED),
+                (c for c in self.store.candidates(batch_id) if c.screen_score is not None and c.status in (SCREENED, REVIEW_QUEUED, REVIEWING, REVIEWED)),
                 key=lambda c: (-(c.screen_score or 0), c.seq),
             )
-            picks = [c.id for c in ranked[: batch.shortlist]]
+            picks = [c.id for c in ranked[: batch.shortlist] if c.status == SCREENED]
             self.store.queue_review(batch_id, picks)
-            self.store.update_batch(batch_id, status=REVIEW_PHASE if picks else DONE)
+            pending = picks or self.store.pending_counts(batch_id).get(REVIEW_QUEUED) or self.store.pending_counts(batch_id).get(REVIEWING)
+            self.store.update_batch(batch_id, status=REVIEW_PHASE if pending else DONE)
             self.wake()
         elif batch.status == REVIEW_PHASE and not counts.get(REVIEW_QUEUED) and not counts.get(REVIEWING):
             self.store.update_batch(batch_id, status=DONE)
@@ -508,9 +512,10 @@ class BatchWorker:
             row.id, status=REVIEWED, report_json=report.model_dump_json(), review_score=report.score.overall,
             verdict=report.security.verdict, error=None, not_before=0,
         )
-        self.store.bump("reviews")
-        if report.security.verdict == "injection" and cand.verdict != "injection":
-            self.store.bump("injections")
+        if batch.counted:
+            self.store.bump("reviews")
+            if report.security.verdict == "injection" and cand.verdict != "injection":
+                self.store.bump("injections")
         self._advance(batch.id)
 
     def _retry_later(self, row, lane: Lane, started: float, why: str, until: int | None = None) -> None:  # noqa: ANN001

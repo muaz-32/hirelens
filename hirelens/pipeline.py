@@ -121,6 +121,11 @@ class HireLens:
         job_doc = parse_text(job_text)
         detection = self.detector.detect(doc, self.router, tracer)
         defended_text = doc.without(detection.cut_spans)
+        # The LLM steps see at most llm_max_chars of resume text: a 10-page CV would otherwise not fit
+        # in one free-tier request. Detection above always reads the whole document.
+        cap = self.settings.llm_max_chars
+        truncated = len(defended_text) > cap
+        defended_text = defended_text[:cap]
 
         job = extract_job(self.router, job_doc.visible_text, tracer)
         info, matches, years, score = self.score_resume(job, defended_text, tracer, grounded=True, label="extract: resume skills", today=today)
@@ -131,6 +136,9 @@ class HireLens:
             undefended = self._undefended(job, job_doc.visible_text, doc, tracer, today)
 
         notices = []
+        if truncated:
+            notices.append(f"This resume is long, so only its first {cap:,} characters were sent to the LLM. The injection check read all of it.")
+        notices += [n for n in doc.notes if n.startswith("Only the first")]
         if self.router.is_demo:
             notices.append("Demo mode: no API keys configured, so a deterministic offline model stands in for the LLM steps.")
         fallbacks = sorted({f for s in tracer.steps for f in s.fallbacks})
@@ -164,7 +172,7 @@ class HireLens:
 
     def _undefended(self, job: JobInfo, job_text: str, doc: ParsedDocument, tracer: Tracer, today: dt.date | None) -> UndefendedComparison:
         """What the same report would say with the defences switched off (comparison only)."""
-        raw = doc.full_text  # hidden text and injected sentences included, no grounding
+        raw = doc.full_text[: self.settings.llm_max_chars]  # hidden text and injected sentences included, no grounding
         try:
             _, _, _, und_score = self.score_resume(job, raw, tracer, grounded=False, label="undefended: extract (no defences)", today=today)
             pipeline_score: int | None = und_score.overall

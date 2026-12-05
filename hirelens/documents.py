@@ -203,7 +203,7 @@ def _span_hidden_reason(span: dict, page_rect: pymupdf.Rect, fills: list[tuple[p
     return None
 
 
-def parse_pdf(data: bytes, max_pages: int = 4) -> ParsedDocument:
+def parse_pdf(data: bytes, max_pages: int = 10) -> ParsedDocument:
     try:
         doc = pymupdf.open(stream=data, filetype="pdf")
     except Exception as exc:  # pragma: no cover - library raises several types
@@ -211,13 +211,16 @@ def parse_pdf(data: bytes, max_pages: int = 4) -> ParsedDocument:
     with doc:
         if doc.needs_pass:
             raise DocumentError("Encrypted PDFs are not supported.")
-        if doc.page_count > max_pages:
-            raise DocumentError(f"PDF has {doc.page_count} pages; the limit is {max_pages}.")
         notes: list[str] = []
+        if doc.page_count > max_pages:
+            # Long CVs are read, not rejected; the report says which pages weren't checked.
+            notes.append(f"Only the first {max_pages} of {doc.page_count} pages were read; later pages weren't checked.")
         pieces: list[_Piece] = []
         # Keep text outside the media box: off-page text is exactly what we want to catch.
         flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_MEDIABOX_CLIP
-        for page in doc:
+        for page_no, page in enumerate(doc):
+            if page_no >= max_pages:
+                break
             fills = [
                 (pymupdf.Rect(d["rect"]), tuple(d["fill"]))
                 for d in page.get_drawings()

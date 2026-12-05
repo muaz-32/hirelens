@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from hirelens import app as app_module
 from hirelens import web
 
-PUBLIC = ["/", "/single", "/how-it-works", "/resume-prompt-injection", "/privacy"]
+PUBLIC = ["/", "/single", "/how-it-works", "/resume-prompt-injection", "/privacy", "/stats"]
 
 
 @pytest.fixture(scope="module")
@@ -112,3 +112,25 @@ def test_old_render_address_redirects_to_the_custom_domain(client, monkeypatch):
 def test_no_redirect_while_render_is_the_public_address(client, monkeypatch):
     monkeypatch.delenv("HIRELENS_PUBLIC_URL", raising=False)  # default: the onrender.com address
     assert client.get("/", headers=OLD_HOST, follow_redirects=False).status_code == 200
+
+
+def test_public_stats_badges_and_embed(client):
+    page = client.get("/stats").text
+    assert "Resumes screened" in page and "{{live}}" not in page and "{{site}}" not in page
+    data = client.get("/api/stats/public?days=30")
+    assert data.status_code == 200 and data.headers["access-control-allow-origin"] == "*"
+    body = data.json()
+    assert body["days"] == 30 and len(body["series"]) == 60 and "referrers" not in body and "pages" not in body
+    badge = client.get("/badge/resumes.svg")
+    assert badge.status_code == 200 and badge.headers["content-type"].startswith("image/svg+xml")
+    assert "resumes screened" in badge.text and badge.headers["access-control-allow-origin"] == "*"
+    assert client.get("/badge/nope.svg").status_code == 404
+    card = client.get("/embed/stats")
+    assert card.status_code == 200 and "live usage" in card.text and "noindex" in card.headers["x-robots-tag"]
+    assert client.get("/api/stats").headers["access-control-allow-origin"] == "*"
+
+
+def test_scripts_revalidate_and_fonts_cache(client):
+    assert client.get("/static/js/main.js").headers["cache-control"] == "no-cache"
+    assert client.get("/static/styles.css").headers["cache-control"] == "no-cache"
+    assert "immutable" in client.get("/static/fonts/instrument-sans-latin-wght-normal.woff2").headers["cache-control"]

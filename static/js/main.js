@@ -44,7 +44,7 @@ const health = api("/api/health").then((h) => {
 const page = document.body.dataset.page;
 
 // ---------- visit count: one beacon per page load (see hirelens/analytics.py) ----------
-const PATHS = { home: "/", single: "/single", how: "/how-it-works", article: "/resume-prompt-injection", privacy: "/privacy", batch: "/batch", 404: "/404" };
+const PATHS = { home: "/", single: "/single", how: "/how-it-works", article: "/resume-prompt-injection", privacy: "/privacy", stats: "/stats", batch: "/batch", 404: "/404" };
 const optedOut = navigator.globalPrivacyControl || navigator.doNotTrack === "1" || navigator.webdriver || store.get("hirelens-no-track");
 if (PATHS[page] && !optedOut) {
   const body = JSON.stringify({ path: PATHS[page], referrer: document.referrer || "", utm: new URLSearchParams(location.search).get("utm_source") || "" });
@@ -60,6 +60,8 @@ if (page === "home") {
   addEventListener("hashchange", open);
 } else if (page === "single") {
   showSingle($("single-app"), new URLSearchParams(location.search));
+} else if (page === "stats") {
+  import("./stats.js").then((m) => m.showStats($("stats-app")));
 } else if (page === "admin") {
   import("./admin.js").then((m) => m.showAdmin($("admin-app")));
 }

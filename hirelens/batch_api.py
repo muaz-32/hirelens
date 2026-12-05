@@ -37,6 +37,11 @@ class KeyIn(BaseModel):
     key: str = Field(min_length=20, max_length=200)
 
 
+def owner_request(request: Request) -> bool:
+    """The site owner's own browser can opt out of the public usage numbers (switch on /admin)."""
+    return request.headers.get("x-no-count") == "1"
+
+
 def _safe(fn: Callable[..., Any], *args: Any) -> None:
     """Usage counters must never break a request."""
     try:
@@ -111,7 +116,9 @@ def make_router(store: Store, get_worker: Callable[[], BatchWorker], settings: S
                 "to_review": to_review,
                 "reviewing": counts.get(REVIEWING, 0),
                 "failed": counts.get(FAILED, 0),
+                "not_started": counts.get(UPLOADED, 0),
             },
+            "room": {"files": max(0, settings.batch_max - len(cands)), "bytes": max(0, settings.batch_max_bytes - int(batch.upload_bytes or 0))},
             "eta": eta,
             "candidates": [light(c) for c in cands],
         }
@@ -125,9 +132,10 @@ def make_router(store: Store, get_worker: Callable[[], BatchWorker], settings: S
         if len(job) > settings.max_chars:
             raise HTTPException(413, f"The job description is longer than {settings.max_chars:,} characters.")
         limit(batch_limiter, request)
-        ch = store.client_hash(request.headers.get("x-client-id"))
+        counted = not owner_request(request)
+        ch = store.client_hash(request.headers.get("x-client-id")) if counted else None
         _safe(store.touch_client, ch)
-        batch = store.create_batch(job, body.shortlist, body.blind, ch)
+        batch = store.create_batch(job, body.shortlist, body.blind, ch, counted=counted)
         return summary(batch, [])
 
     @r.get("/batches/{bid}")
@@ -144,17 +152,18 @@ def make_router(store: Store, get_worker: Callable[[], BatchWorker], settings: S
 
     @r.post("/batches/{bid}/resumes", status_code=201)
     async def upload(bid: str, request: Request, file: UploadFile = File(...)) -> dict:
-        batch = get_batch(bid)
-        if batch.status != DRAFT:
-            raise HTTPException(409, "This batch has already started; create a new batch to add more resumes.")
+        batch = get_batch(bid)  # resumes can be added in rounds, also after the batch has started
         if store.count(bid) >= settings.batch_max:
-            raise HTTPException(413, f"A batch holds at most {settings.batch_max} resumes.")
+            raise HTTPException(413, f"A batch holds at most {settings.batch_max} resumes. Start a new batch for more.")
         limit(upload_limiter, request)
         data = await file.read(settings.max_upload_bytes + 1)
         await file.close()
         filename = (file.filename or "resume").split("/")[-1].split("\\")[-1][:120]
         if len(data) > settings.max_upload_bytes:
             raise HTTPException(413, f"{filename} is larger than {settings.max_upload_bytes // 1_000_000} MB.")
+        if int(batch.upload_bytes or 0) + len(data) > settings.batch_max_bytes:
+            raise HTTPException(413, f"This batch has reached its {settings.batch_max_bytes // 1_000_000} MB upload limit. Start a new batch for more.")
+        size = len(data)
         try:
             doc = await run_in_threadpool(parse_upload, data, filename, settings)
         except DocumentError as exc:
@@ -164,7 +173,7 @@ def make_router(store: Store, get_worker: Callable[[], BatchWorker], settings: S
         if (dup := store.find_duplicate(bid, h)) is not None:
             raise HTTPException(409, f"{filename} has the same text as {dup.filename}, which is already in this batch.")
         visible = doc.visible_text
-        cand = store.add_candidate(bid, filename, doc_to_json(doc), h, guess_name(visible), extract_links(visible))
+        cand = store.add_candidate(bid, filename, doc_to_json(doc), h, guess_name(visible), extract_links(visible), size=size)
         return light(cand)
 
     @r.delete("/batches/{bid}/resumes/{cid}", status_code=204)
@@ -175,11 +184,10 @@ def make_router(store: Store, get_worker: Callable[[], BatchWorker], settings: S
 
     @r.post("/batches/{bid}/start")
     def start(bid: str, request: Request) -> dict:
-        batch = get_batch(bid)
+        """Start the batch, or a later round: screen every resume uploaded since the last start."""
+        get_batch(bid)
         refresh_key(request, bid)
-        if batch.status != DRAFT:
-            raise HTTPException(409, "This batch has already started.")
-        if store.count(bid) == 0:
+        if not store.pending_counts(bid).get(UPLOADED):
             raise HTTPException(422, "Add at least one resume first.")
         store.set_status(bid, UPLOADED, SCREEN_QUEUED)
         store.update_batch(bid, status=RUNNING)

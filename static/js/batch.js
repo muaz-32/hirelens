@@ -1,15 +1,16 @@
 // Batch screening: the home page (new batch + your batches) and the batch dashboard.
 import { el, svgIcon, ICONS, api, store, toast, announce, copyText, downloadFile, fmtDuration, fmtWhen, relTime, plural, hasInvokers } from "./util.js";
 import { reportBody, reportActions, scoreRing, VERDICT } from "./report.js";
+import { FilePicker } from "./picker.js";
 
 const BATCHES_KEY = "hirelens-batches";
 const KEY_LOCAL = "hirelens-groq-key";
-const ACCEPT = [".pdf", ".txt"];
-let limits = { batch_max: 100, max_upload_bytes: 2_000_000, shortlist_max: 25, retention_days: 7 };
+let limits = { batch_max: 300, max_upload_bytes: 10_000_000, round_max_files: 100, round_max_bytes: 100_000_000, shortlist_max: 25, retention_days: 7 };
 let serverMode = "demo";
 
 export function setHealth(h) {
   limits = { ...limits, ...h.limits };
+  picker?.setLimits(roundLimits());
   serverMode = h.batch_mode || h.mode;
 }
 
@@ -41,7 +42,8 @@ function keyHeaders(id) {
 // =====================================================================================
 // Home: new batch + your batches
 // =====================================================================================
-let files = []; // {file, status, note, li}
+let picker = null; // the new-batch form's FilePicker
+const roundLimits = () => ({ maxFiles: limits.round_max_files, maxBytes: limits.round_max_bytes, maxFileBytes: limits.max_upload_bytes });
 
 export function showHome(root) {
   if (!root.dataset.built) buildHome(root);
@@ -55,26 +57,11 @@ function buildHome(root) {
   const jobCount = el("span", { class: "muted small", id: "b-job-count" }, "0 characters");
   job.addEventListener("input", () => (jobCount.textContent = `${job.value.length.toLocaleString()} characters`));
 
-  const pick = el("input", { type: "file", id: "b-files", class: "visually-hidden", multiple: true, accept: "application/pdf,.pdf,text/plain,.txt" });
-  const pickDir = el("input", { type: "file", id: "b-dir", class: "visually-hidden", multiple: true, webkitdirectory: true });
-  pick.addEventListener("change", () => { addFiles([...pick.files]); pick.value = ""; });
-  pickDir.addEventListener("change", () => { addFiles([...pickDir.files]); pickDir.value = ""; });
-
-  const drop = el("div", { class: "dropzone", id: "b-drop" },
-    el("span", { class: "drop-icon" }, svgIcon(ICONS.upload, 22)),
-    el("p", {}, el("strong", {}, "Drop resumes or a folder here")),
-    el("p", { class: "muted small" }, `PDF or .txt · up to ${limits.batch_max} files · ${(limits.max_upload_bytes / 1e6).toFixed(0)} MB each`),
-    el("div", { class: "drop-actions" },
-      el("label", { class: "btn secondary sm", for: "b-files" }, svgIcon(ICONS.file, 14), "Choose files"),
-      el("label", { class: "btn secondary sm", for: "b-dir" }, svgIcon(ICONS.folder, 14), "Choose folder")),
-    pick, pickDir);
-  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); if (ev === "drop" || !drop.contains(e.relatedTarget)) drop.classList.remove("over"); }));
-  drop.addEventListener("drop", async (e) => addFiles(await filesFromDrop(e.dataTransfer)));
-
-  const list = el("ul", { class: "file-list", id: "b-file-list", "aria-label": "Resumes to upload" });
-  const fileSummary = el("p", { class: "muted small", id: "b-file-summary" });
-  const clear = el("button", { type: "button", class: "btn ghost sm", id: "b-clear", hidden: true, onclick: () => { files = []; renderFiles(); } }, "Clear all");
+  picker = new FilePicker("b", roundLimits(), (pk) => {
+    const n = pk.queued.length;
+    const go = document.getElementById("b-go");
+    if (go) go.textContent = n ? `Start screening ${plural(n, "resume")}` : "Start screening";
+  });
 
   const shortlist = el("select", { id: "b-shortlist", class: "input select" },
     [0, 5, 10, 15, 20, 25].map((n) => el("option", { value: n, selected: n === 10 ? true : null }, n === 0 ? "None (screen only)" : `Top ${n}`)));
@@ -94,8 +81,8 @@ function buildHome(root) {
         el("div", { class: "field-head" }, el("label", { class: "field-label", for: "b-job" }, el("span", { class: "step" }, "1"), "Job description"), jobCount),
         job),
       el("div", { class: "field" },
-        el("div", { class: "field-head" }, el("span", { class: "field-label" }, el("span", { class: "step" }, "2"), "Resumes"), clear),
-        drop, fileSummary, list)),
+        el("div", { class: "field-head" }, el("span", { class: "field-label" }, el("span", { class: "step" }, "2"), "Resumes"), picker.clearButton),
+        picker.drop, picker.summary, picker.list)),
     el("div", { class: "nb-options" },
       el("div", { class: "opt" },
         el("label", { for: "b-shortlist", class: "opt-label" }, "Deep review"),
@@ -128,7 +115,7 @@ function buildHome(root) {
     form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     job.focus({ preventScroll: true });
   });
-  renderFiles();
+  picker.render();
 }
 
 
@@ -145,62 +132,8 @@ async function refreshStats() {
       item(s.batches, "batches"),
       item(s.users, s.users === 1 ? "person has used it" : "people have used it"),
       item(s.injections, "injections caught"));
-    if (s.since) box.append(el("p", { class: "muted small stats-since" }, `Counted since ${new Date(s.since + "T00:00:00Z").toLocaleDateString(undefined, { dateStyle: "medium" })}. Anonymous counts only.`));
+    if (s.since) box.append(el("p", { class: "muted small stats-since" }, `Counted since ${new Date(s.since + "T00:00:00Z").toLocaleDateString(undefined, { dateStyle: "medium" })}. Anonymous counts only. `, el("a", { href: "/stats" }, "See live usage →")));
   } catch { box.replaceChildren(); }
-}
-
-// ---------- files ----------
-async function filesFromDrop(dt) {
-  const items = [...(dt.items || [])].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
-  if (!items.length) return [...dt.files];
-  const out = [];
-  const walk = async (entry) => {
-    if (entry.isFile) out.push(await new Promise((res, rej) => entry.file(res, rej)).catch(() => null));
-    else if (entry.isDirectory) {
-      const reader = entry.createReader();
-      let batch;
-      do {
-        batch = await new Promise((res) => reader.readEntries(res, () => res([])));
-        for (const e of batch) await walk(e);
-      } while (batch.length);
-    }
-  };
-  for (const e of items) await walk(e);
-  return out.filter(Boolean);
-}
-
-function addFiles(list) {
-  let skipped = 0;
-  for (const f of list) {
-    const name = f.name.toLowerCase();
-    if (!ACCEPT.some((ext) => name.endsWith(ext)) || name.startsWith(".")) { skipped++; continue; }
-    if (files.some((x) => x.file.name === f.name && x.file.size === f.size)) continue;
-    if (files.length >= limits.batch_max) { toast(`A batch holds at most ${limits.batch_max} resumes; the rest were left out.`, { kind: "warn" }); break; }
-    files.push({ file: f, status: f.size > limits.max_upload_bytes ? "error" : "ready", note: f.size > limits.max_upload_bytes ? "larger than the size limit" : "" });
-  }
-  if (skipped) toast(`${plural(skipped, "file")} skipped: only PDF and .txt resumes are read.`, { kind: "warn" });
-  renderFiles();
-}
-
-function renderFiles() {
-  const list = document.getElementById("b-file-list");
-  if (!list) return;
-  list.replaceChildren(...files.map((f, i) => {
-    const li = el("li", { class: `file ${f.status}` },
-      svgIcon(ICONS.file, 15),
-      el("span", { class: "file-name" }, f.file.name),
-      el("span", { class: "muted small mono" }, `${Math.max(1, Math.round(f.file.size / 1024))} KB`),
-      el("span", { class: "file-state small" }, f.status === "uploading" ? el("span", { class: "spinner" }) : f.status === "done" ? "Uploaded" : f.status === "error" ? f.note : ""),
-      f.status === "ready" || f.status === "error"
-        ? el("button", { type: "button", class: "icon-btn sm", "aria-label": `Remove ${f.file.name}`, onclick: () => { files.splice(i, 1); renderFiles(); } }, svgIcon(ICONS.x, 13))
-        : el("span"));
-    f.li = li;
-    return li;
-  }));
-  const ok = files.filter((f) => f.status !== "error").length;
-  document.getElementById("b-file-summary").textContent = files.length ? `${plural(ok, "resume")} ready${files.length > ok ? ` · ${files.length - ok} with problems` : ""}` : "No resumes added yet.";
-  document.getElementById("b-clear").hidden = !files.length;
-  document.getElementById("b-go").textContent = ok ? `Start screening ${plural(ok, "resume")}` : "Start screening";
 }
 
 async function loadSampleBatch() {
@@ -215,8 +148,8 @@ async function loadSampleBatch() {
         made.push(new File([blob], `sample-${s.id}.pdf`, { type: "application/pdf" }));
       } else made.push(new File([s.resume], `sample-${s.id}.txt`, { type: "text/plain" }));
     }
-    files = [];
-    addFiles(made);
+    picker.clear();
+    picker.add(made);
     document.getElementById("b-status").textContent = "Loaded a job description and three sample resumes. One of them hides an attack.";
   } catch (err) { toast(err.message, { kind: "error" }); }
 }
@@ -229,7 +162,7 @@ function setStatus(msg, isError) {
 
 async function startBatch() {
   const job = document.getElementById("b-job").value.trim();
-  const ready = files.filter((f) => f.status === "ready");
+  const ready = picker.queued;
   if (job.length < 40) return setStatus("Paste the job description first (at least a few lines).", true);
   if (!ready.length) return setStatus("Add at least one resume (PDF or .txt).", true);
   const key = document.getElementById("b-key").value.trim();
@@ -253,34 +186,7 @@ async function startBatch() {
         toast(`Your key wasn't used: ${err.message} The batch will use the shared free tier.`, { kind: "warn", timeout: 10000 });
       }
     }
-    let done = 0;
-    const queue = [...ready];
-    const worker = async () => {
-      while (queue.length) {
-        const f = queue.shift();
-        f.status = "uploading";
-        renderFiles();
-        const fd = new FormData();
-        fd.append("file", f.file, f.file.name);
-        for (let attempt = 0; ; attempt++) {
-          try {
-            await api(`/api/batches/${batch.id}/resumes`, { method: "POST", body: fd });
-            f.status = "done";
-            break;
-          } catch (err) {
-            if (err.status === 429 && attempt < 5) { await new Promise((r) => setTimeout(r, (err.retryAfter || 5) * 1000)); continue; }
-            f.status = "error";
-            f.note = err.message.replace(`${f.file.name}: `, "");
-            break;
-          }
-        }
-        done++;
-        setStatus(`Uploading ${done} of ${ready.length}…`);
-        renderFiles();
-      }
-    };
-    await Promise.all([worker(), worker(), worker()]);
-    const uploaded = ready.filter((f) => f.status === "done").length;
+    const uploaded = await picker.upload(batch.id, (done, total) => setStatus(`Uploading ${done} of ${total}…`));
     if (!uploaded) {
       await api(`/api/batches/${batch.id}`, { method: "DELETE" }).catch(() => {});
       forget(batch.id);
@@ -289,8 +195,8 @@ async function startBatch() {
     await api(`/api/batches/${batch.id}/start`, { method: "POST", headers: keyHeaders(batch.id) });
     const failed = ready.length - uploaded;
     if (failed) toast(`${plural(failed, "file")} couldn't be added (reasons are in the list). The other ${uploaded} are being screened.`, { kind: "warn", timeout: 10000 });
-    files = files.filter((f) => f.status === "error");
-    renderFiles();
+    picker.files = picker.files.filter((f) => f.status === "error");
+    picker.render();
     setStatus("");
     location.href = `/batch#${batch.id}`;
   } catch (err) {
@@ -419,6 +325,7 @@ function buildBatch(root) {
         el("h1", { id: "batch-title" }),
         el("p", { class: "muted", id: "batch-meta" })),
       el("div", { class: "actions-row" },
+        el("button", { type: "button", class: "btn primary sm", onclick: openAddDialog }, svgIcon(ICONS.upload, 14), "Add resumes"),
         el("button", { type: "button", class: "btn secondary sm", onclick: copyBatchLink }, svgIcon(ICONS.link, 14), el("span", {}, "Copy link")),
         el("button", { type: "button", class: "btn secondary sm", onclick: exportCsv }, svgIcon(ICONS.download, 14), "CSV"),
         el("button", { type: "button", class: "btn secondary sm", onclick: exportJson }, svgIcon(ICONS.download, 14), "JSON"),
@@ -439,6 +346,7 @@ function buildBatch(root) {
       el("div", { class: "panel-body" }, el("pre", { class: "job-text", id: "job-text" }))),
     el("p", { class: "visually-hidden", role: "status", id: "sort-status" }),
     candidateDialog(),
+    addDialog(),
     deleteDialog()));
 }
 
@@ -519,6 +427,9 @@ function renderProgress() {
     d.status !== "done" ? el("p", { class: "muted small" }, "The free server sleeps when nobody has the site open. Keeping this tab open keeps your batch moving; if you close it, the work is saved and continues the next time you open this page.") : null,
     d.note ? el("p", { class: "muted small" }, d.note) : null,
     d.key?.error ? el("p", { class: "status error" }, d.key.error) : null,
+    n.not_started ? el("div", { class: "notice" },
+      el("p", {}, `${plural(n.not_started, "resume was", "resumes were")} uploaded but not screened yet.`),
+      el("button", { type: "button", class: "btn primary sm", onclick: startRound }, "Screen them now")) : null,
     showKeyForm ? keyForm() : null].filter(Boolean));
 }
 
@@ -816,5 +727,66 @@ function deleteDialog() {
   return dlg;
 }
 function confirmDelete() { document.getElementById("delete-dialog").showModal(); }
+
+// ---------- adding resumes in rounds ----------
+let addPicker = null;
+function addLimits() {
+  const room = view?.data?.room || { files: limits.batch_max, bytes: Infinity };
+  return { maxFiles: Math.min(limits.round_max_files, room.files), maxBytes: Math.min(limits.round_max_bytes, room.bytes), maxFileBytes: limits.max_upload_bytes };
+}
+function addDialog() {
+  const go = el("button", { type: "button", class: "btn primary", id: "add-go", onclick: uploadRound }, "Upload and screen");
+  addPicker = new FilePicker("a", addLimits(), (pk) => {
+    const n = pk.queued.length;
+    go.textContent = n ? `Upload and screen ${plural(n, "resume")}` : "Upload and screen";
+  });
+  const dlg = el("dialog", { id: "add-dialog", class: "confirm add-dialog", "aria-labelledby": "add-title" },
+    el("h1", { id: "add-title" }, "Add resumes to this batch"),
+    el("p", { class: "muted" }, "New resumes are screened and ranked together with the ones already here. Any that make the shortlist also get the full review."),
+    addPicker.drop, addPicker.summary, addPicker.list,
+    el("p", { class: "status", id: "add-status", role: "status" }),
+    el("div", { class: "actions-row end" },
+      el("button", { type: "button", class: "btn secondary", onclick: () => dlg.close() }, "Cancel"),
+      go));
+  return dlg;
+}
+function openAddDialog() {
+  const room = view?.data?.room;
+  if (room && (room.files <= 0 || room.bytes <= 0)) {
+    toast(`This batch is full (${limits.batch_max} resumes or its upload limit). Start a new batch for more.`, { kind: "warn" });
+    return;
+  }
+  addPicker.clear();
+  addPicker.setLimits(addLimits());
+  document.getElementById("add-status").textContent = "";
+  document.getElementById("add-dialog").showModal();
+}
+async function uploadRound() {
+  const status = document.getElementById("add-status"), go = document.getElementById("add-go");
+  if (!addPicker.queued.length) { status.textContent = "Add at least one resume (PDF or .txt)."; status.className = "status error"; return; }
+  go.disabled = true;
+  status.className = "status";
+  try {
+    const total = addPicker.queued.length;
+    const uploaded = await addPicker.upload(view.id, (done, n) => (status.textContent = `Uploading ${done} of ${n}…`));
+    if (!uploaded) { status.textContent = "None of the files could be added (reasons are in the list)."; status.className = "status error"; return; }
+    await startRound();
+    document.getElementById("add-dialog").close();
+    toast(`${plural(uploaded, "resume")} added and being screened${total > uploaded ? `; ${total - uploaded} couldn't be added` : ""}.`, { kind: total > uploaded ? "warn" : "good" });
+  } catch (err) {
+    status.textContent = err.message;
+    status.className = "status error";
+  } finally {
+    go.disabled = false;
+  }
+}
+async function startRound() {
+  try {
+    await api(`/api/batches/${view.id}/start`, { method: "POST", headers: keyHeaders(view.id) });
+  } catch (err) {
+    if (err.status !== 422) throw err; // 422: nothing new to start
+  }
+  poll();
+}
 
 export { announce };

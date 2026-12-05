@@ -1,0 +1,55 @@
+<div class="container page prose-page stats-page">
+  <header class="page-head">
+    <div>
+      <p class="kicker">Open metrics</p>
+      <h1>HireLens in use</h1>
+      <p class="lead">Live, anonymous numbers for this site, updated every few minutes. They're counted by the open-source code in this repository, without cookies or third-party analytics, and the site owner's own usage is left out.</p>
+    </div>
+  </header>
+
+  <section aria-labelledby="totals-title">
+    <h2 id="totals-title" class="visually-hidden">All-time totals</h2>
+{{live}}
+  </section>
+
+  <section aria-labelledby="trend-title">
+    <div class="section-head">
+      <div><p class="kicker">Over time</p><h2 id="trend-title">Daily activity</h2></div>
+    </div>
+    <div id="stats-app">
+      <noscript><p class="notice">The charts need JavaScript. The totals above are always up to date.</p></noscript>
+    </div>
+  </section>
+
+  <section aria-labelledby="embed-title">
+    <div class="section-head">
+      <div><p class="kicker">Show it elsewhere</p><h2 id="embed-title">Badges and an embeddable card</h2></div>
+    </div>
+    <p>These update on their own, so a README or a portfolio page always shows the current numbers.</p>
+    <div class="badge-row">
+      <img src="/badge/resumes.svg" alt="Resumes screened badge" height="20">
+      <img src="/badge/users.svg" alt="Users badge" height="20">
+      <img src="/badge/injections.svg" alt="Injections caught badge" height="20">
+      <img src="/badge/visitors.svg" alt="Visitors badge" height="20">
+    </div>
+    <p class="muted small">Badges: <code>resumes</code>, <code>batches</code>, <code>users</code>, <code>injections</code>, <code>visitors</code>, <code>reviews</code>.</p>
+    <h3>Markdown (GitHub README)</h3>
+    <pre class="snippet"><code>[![Resumes screened]({{site}}/badge/resumes.svg)]({{site}}/stats)</code></pre>
+    <h3>HTML card (portfolio site)</h3>
+    <pre class="snippet"><code>&lt;iframe src="{{site}}/embed/stats" title="HireLens live usage" width="480" height="170" style="border:0" loading="lazy"&gt;&lt;/iframe&gt;</code></pre>
+    <h3>JSON</h3>
+    <pre class="snippet"><code>{{site}}/api/stats</code></pre>
+  </section>
+
+  <section aria-labelledby="count-title">
+    <h2 id="count-title">How these are counted</h2>
+    <ul class="plain-list">
+      <li><strong>Resumes screened</strong>: every resume screened in a batch, plus every single-resume check. Built-in sample cases aren't counted.</li>
+      <li><strong>Users</strong>: browsers that ran at least one check or batch, identified by a random id the browser makes up; the server keeps only a salted hash of it. <strong>Came back</strong> means active on more than one day.</li>
+      <li><strong>Visitors</strong>: unique visitors per day, summed over days. Bots, automated browsers, and browsers that send Do Not Track or Global Privacy Control aren't counted.</li>
+      <li><strong>Injections caught</strong>: resumes where the detector found hidden or injected instructions.</li>
+      <li>Usage from the site owner's own devices is switched off. Without that, the numbers would include testing.</li>
+    </ul>
+    <p>Details are on the <a href="/privacy">privacy page</a>, and the counting code is in <a href="https://github.com/muaz-32/hirelens/blob/main/hirelens/analytics.py" rel="noopener">analytics.py</a>.</p>
+  </section>
+</div>

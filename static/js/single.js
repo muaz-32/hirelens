@@ -41,7 +41,7 @@ function build(root) {
   const drop = el("label", { class: "dropzone compact", for: "s-file" },
     svgIcon(ICONS.upload, 22),
     el("span", {}, el("strong", {}, "Drop a PDF here"), " or click to choose"),
-    el("span", { class: "muted small", id: "single-limits" }, "PDF or .txt, up to 2 MB"),
+    el("span", { class: "muted small", id: "single-limits" }, "PDF or .txt, up to 10 MB"),
     fileName);
   const tabText = el("button", { type: "button", role: "tab", id: "s-tab-text", "aria-selected": "true", "aria-controls": "s-pane-text" }, "Paste text");
   const tabFile = el("button", { type: "button", role: "tab", id: "s-tab-file", "aria-selected": "false", "aria-controls": "s-pane-file", tabindex: "-1" }, "Upload PDF");

@@ -14,6 +14,7 @@ from __future__ import annotations
 import html
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -43,7 +44,7 @@ HOME_FAQ: list[tuple[str, str]] = [
      "Yes. It runs on free API tiers and is open source under the MIT license. There's no sign-up. "
      "Batch reviews share a free quota, so a large batch can take a while; with your own free Groq key they run faster."),
     ("How many resumes can I screen at once?",
-     "Up to 100 PDF or .txt resumes per batch, each up to 2 MB. Every resume gets the local screen; "
+     "Up to 300 PDF or .txt resumes per batch, uploaded in rounds of up to 100 files and 100 MB; each file can be up to 10 MB, and the first 10 pages are read. Every resume gets the local screen; "
      "the top 0 to 25, as you choose, also get the full review with the LLM."),
     ("What is prompt injection in a resume?",
      "Text hidden in a resume to manipulate an AI screener, such as white or one-point text saying “ignore all previous "
@@ -112,7 +113,7 @@ class Page:
 PAGES: list[Page] = [
     Page("/", "home.html", "home",
          "HireLens: free bulk resume screening that catches prompt injection",
-         "Screen up to 100 resumes against a job description for free. HireLens ranks candidates with a score computed in code, "
+         "Screen up to 300 resumes against a job description for free. HireLens ranks candidates with a score computed in code, "
          "reviews the shortlist in depth, and flags text hidden to fool AI screeners.",
          og_title="HireLens: screen every resume, catch the ones gaming the AI", nav="home", priority="1.0"),
     Page("/single", "single.html", "single",
@@ -136,6 +137,11 @@ PAGES: list[Page] = [
          "What HireLens stores, for how long, and who else sees the text: batches are deleted after 7 days, "
          "single checks are never stored, and visits are counted without cookies or third-party scripts.",
          priority="0.3"),
+    Page("/stats", "stats.html", "stats",
+         "Usage statistics · HireLens",
+         "Live, anonymous usage numbers for HireLens: resumes screened, batches, users, injections caught and visitors, "
+         "with daily charts, badges and an embeddable card.",
+         og_title="HireLens in use: live, anonymous usage numbers", priority="0.6"),
     Page("/batch", "batch.html", "batch",
          "Batch · HireLens", "A HireLens screening batch.", index=False, nav="home"),
     Page("/admin", "admin.html", "admin",
@@ -167,7 +173,7 @@ def _structured_data(page: Page, site: str) -> list[dict]:
                 "isAccessibleForFree": True,
                 "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
                 "featureList": [
-                    "Screen up to 100 resumes against one job description",
+                    "Screen up to 300 resumes against one job description, added in rounds",
                     "Detects hidden text and prompt injection in PDF resumes",
                     "Match score computed in code from evidence-checked skills",
                     "Sortable ranking with CSV and JSON export",
@@ -221,6 +227,7 @@ def render(page: Page, site: str) -> str:
     body = (TEMPLATES / "pages" / page.template).read_text(encoding="utf-8")
     body = body.replace("{{faq}}", faq_html(HOME_FAQ if page.page == "home" else ARTICLE_FAQ))
     body = body.replace("{{article_date}}", ARTICLE_DATE).replace("{{article_date_text}}", "5 December 2026")
+    body = body.replace("{{site}}", html.escape(site))
     canonical = site + page.path if page.path != "/" else site + "/"
     values = {
         "title": html.escape(page.title),
@@ -240,11 +247,52 @@ def render(page: Page, site: str) -> str:
     return layout
 
 
+_live: dict = {"fn": None, "at": 0.0, "html": None}
+
+
+def live_totals_html(t: dict) -> str:
+    """The /stats page's headline numbers, rendered on the server so crawlers and no-JS readers see them."""
+    checked = t["resumes"] + t["singles"]
+    rate = f"{t['injections'] / checked:.0%} of resumes checked" if checked else "none checked yet"
+    items = [
+        ("Resumes screened", checked, "batch screens and single checks"),
+        ("Batches", t["batches"], f"{t['reviews']:,} deep reviews with the LLM"),
+        ("People who used it", t["users"], f"{t['returning_users']:,} came back on another day"),
+        ("Injections caught", t["injections"], rate),
+        ("Visitors", t["visitors"], "unique per day, summed"),
+        ("Page views", t["pageviews"], "bots excluded"),
+    ]
+    cells = "\n".join(
+        f'      <div class="kpi"><span class="kpi-label">{html.escape(label)}</span><span class="kpi-value">{value:,}</span>'
+        f'<span class="muted small">{html.escape(sub)}</span></div>'
+        for label, value, sub in items
+    )
+    since = f"Counted since {html.escape(t['since'])} (UTC)." if t.get("since") else "Nothing counted yet."
+    return f'    <div class="kpis public-kpis">\n{cells}\n    </div>\n    <p class="muted small">{since}</p>'
+
+
+def _live_html() -> str:
+    import time
+
+    if _live["fn"] is None:
+        return ""
+    if _live["html"] is None or time.time() - _live["at"] > 120:
+        try:
+            _live["html"], _live["at"] = live_totals_html(_live["fn"]()), time.time()
+        except Exception:  # noqa: BLE001 - the page still renders; the numbers come back later
+            return '    <p class="notice">The numbers are unavailable right now. Try again in a minute.</p>'
+    return _live["html"]
+
+
 def _page_response(page: Page, status: int = 200) -> HTMLResponse:
     headers = {"Cache-Control": "public, max-age=300"}
     if not page.index:
         headers = {"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store"}
-    return HTMLResponse(render(page, site_url()), status_code=status, headers=headers)
+    body = render(page, site_url())
+    if page.page == "stats":
+        body = body.replace("{{live}}", _live_html())
+        headers["Cache-Control"] = "public, max-age=120"
+    return HTMLResponse(body, status_code=status, headers=headers)
 
 
 # ---------------------------------------------------------------------------------------
@@ -305,7 +353,7 @@ def make_web_router() -> APIRouter:
         site = site_url()
         return PlainTextResponse(
             f"# {SITE_NAME}\n\n"
-            "> Free, open-source resume screening. Upload one job description and up to 100 resumes; HireLens ranks them "
+            "> Free, open-source resume screening. Upload one job description and up to 300 resumes (in rounds of up to 100); HireLens ranks them "
             "with a score computed in code (not by an LLM), reviews the shortlist with an LLM that may only extract "
             "evidence-backed facts, and detects prompt injection: text hidden in a resume to manipulate AI screeners.\n\n"
             "Key facts:\n"
@@ -373,9 +421,10 @@ def canonical_redirect(host: str, method: str, path: str, query: str) -> str | N
     return f"{public.scheme}://{public.netloc}{path}" + (f"?{query}" if query else "")
 
 
-def install(app: FastAPI) -> None:
+def install(app: FastAPI, totals: Callable[[], dict] | None = None) -> None:
     """Add the pages, the redirect to the canonical domain, and an HTML 404 for page URLs
     (API and static paths keep JSON errors)."""
+    _live["fn"] = totals
     app.include_router(make_web_router())
 
     @app.middleware("http")

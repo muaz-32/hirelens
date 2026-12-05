@@ -2,11 +2,13 @@
 
 **A resume ↔ job-description matcher that also catches resumes trying to trick the AI reading them.**
 
+[![Resumes screened](https://hirelens-0pt5.onrender.com/badge/resumes.svg)](https://hirelens-0pt5.onrender.com/stats) [![Users](https://hirelens-0pt5.onrender.com/badge/users.svg)](https://hirelens-0pt5.onrender.com/stats) [![Injections caught](https://hirelens-0pt5.onrender.com/badge/injections.svg)](https://hirelens-0pt5.onrender.com/stats) [![CI](https://github.com/muaz-32/hirelens/actions/workflows/ci.yml/badge.svg)](https://github.com/muaz-32/hirelens/actions/workflows/ci.yml)
+
 **Live demo: https://hirelens-0pt5.onrender.com** (free hosting: if nobody has visited for 15 minutes, the first load takes about a minute).
 
 ![HireLens demo, recorded on the live site: a job description and seven resumes go in; every resume is screened, the shortlist is reviewed with a free-tier LLM, and the candidates are ranked. One PDF hides an instruction for the AI: HireLens flags it, highlights the hidden text, and scores it 34, while an unprotected LLM judge gives 100. Blind review then hides the names.](docs/hirelens-demo.gif)
 
-Upload a job description and every resume you received for it (PDFs, a folder, up to 100). HireLens screens all of them, reviews the shortlist in depth, and gives you a ranked table you can sort, filter and export. Or check a single resume on its own page. For each resume it returns:
+Upload a job description and every resume you received for it (PDFs, a folder; up to 300, in rounds of 100 files and 100 MB). HireLens screens all of them, reviews the shortlist in depth, and gives you a ranked table you can sort, filter and export. Or check a single resume on its own page. For each resume it returns:
 
 - **A match score (0-100)** with a breakdown (must-have skills, nice-to-have skills, experience, domain), matched and missing skills with evidence quoted from the resume, and three resume bullets rewritten for the job.
 - **A security verdict.** It checks for hidden white text, tiny fonts, off-page text, invisible Unicode, "ignore previous instructions", fake system prompts and notes addressed to an AI screener. Offending text is highlighted, and the report shows the score an unprotected screener would have given.
@@ -88,6 +90,8 @@ Batch reviews use Groq only. Gemini's free tier lets Google use the content it r
 State lives in Postgres (a free [Neon](https://neon.com) database in production; SQLite locally) via plain SQL in [`store.py`](hirelens/store.py), so a batch survives restarts and the free instance going to sleep: work resumes when it wakes. Nothing polls the database on a timer, so Neon's free compute can suspend when the site is idle. Batches are deleted 7 days after creation. A batch has no owner account: its id is a 128-bit random token, and the link is the key.
 
 A private dashboard at `/admin` (behind `HIRELENS_ADMIN_TOKEN`) charts daily visitors, page views, new users, resumes checked and batches, with top pages and referrers, a table view and CSV export. Visits are counted by a first-party beacon with no cookies: unique visitors come from a hash of IP and browser with a salt that changes daily, so nobody can be followed across days, and Do Not Track, Global Privacy Control, bots and automated browsers are skipped ([`analytics.py`](hirelens/analytics.py)).
+
+Public, anonymous totals are on [/stats](https://hirelens-0pt5.onrender.com/stats), with daily charts, live badges (`/badge/resumes.svg`, `users`, `injections`, `batches`, `visitors`, `reviews`), an embeddable card (`/embed/stats`) and JSON (`/api/stats`). Usage from the owner's own devices is left out: the switch on `/admin` makes that browser send `X-No-Count: 1`, and its batches and checks aren't counted.
 
 Public usage numbers on the home page (resumes screened, batches, distinct users, injections caught) come from per-day counters and a salted hash of a random id each browser makes up. No names, emails or IPs.
 
@@ -183,13 +187,16 @@ docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
 | `HIRELENS_DEMO` | `0` | `1` forces demo mode even when keys are set. |
 | `HIRELENS_RATE_PER_MINUTE` / `_PER_DAY` | 6 / 60 | Per-IP analysis limits. Replayed sample reports don't count. |
 | `HIRELENS_DAILY_LLM_BUDGET` | 900 | Global real-LLM calls per UTC day. After that, demo mode. |
-| `HIRELENS_MAX_UPLOAD_BYTES` / `_MAX_PAGES` / `_MAX_CHARS` | 2 MB / 4 / 30,000 | Input limits. |
+| `HIRELENS_MAX_UPLOAD_BYTES` / `_MAX_PAGES` / `_MAX_CHARS` | 10 MB / 10 / 30,000 | Input limits. PDFs longer than the page limit are read up to it, with a note in the report. |
+| `HIRELENS_ROUND_MAX_FILES` / `_ROUND_MAX_BYTES` | 100 / 100 MB | Files and bytes per upload round (checked in the browser). |
+| `HIRELENS_BATCH_MAX_BYTES` | 300 MB | Total upload size of one batch. |
+| `HIRELENS_LLM_MAX_CHARS` | 16,000 | Resume text sent to the LLM; longer resumes are cut for the LLM steps only (injection detection reads everything). |
 | `HIRELENS_TRUST_PROXY` | `0` (`1` in Docker) | Read the client IP from `X-Forwarded-For` (needed behind Render's proxy). |
 | `PORT` | 7860 | Port the Docker image listens on. Render sets it. |
 | `HIRELENS_MODEL_DIR` | fastembed default | Where the embedding model lives. |
 | `DATABASE_URL` | unset | Postgres connection string for batches (e.g. Neon). Unset: SQLite (`hirelens.db`, or `/tmp/hirelens.db` in Docker). |
 | `HIRELENS_RETENTION_DAYS` | 7 | Days a batch is kept. |
-| `HIRELENS_BATCH_MAX` | 100 | Resumes per batch. |
+| `HIRELENS_BATCH_MAX` | 300 | Resumes per batch, across all rounds. |
 | `HIRELENS_LANE_TPM` | 7000 | Tokens per minute a review lane allows itself (Groq free tier: 8K). |
 | `HIRELENS_BATCH_PER_DAY` / `HIRELENS_UPLOAD_PER_DAY` | 40 / 2000 | Per-IP limits on new batches and uploads. |
 | `HIRELENS_ADMIN_TOKEN` | unset | Turns on the private usage dashboard at `/admin` (16+ characters). Unset: the dashboard's API is off. |
@@ -222,7 +229,7 @@ hirelens/
   app.py                FastAPI app, rate limits, upload limits
 static/                 scripts that mount the interactive parts (vanilla JS modules, no build step), styles, fonts, icons
 evals/                  dataset builder, tuner, runner, data, results
-tests/                  79 offline tests
+tests/                  86 offline tests
 ```
 
 ## Limitations

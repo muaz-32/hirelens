@@ -45,7 +45,7 @@ def test_sample_endpoint_flags_injection(client):
 def test_input_validation(client):
     assert client.post("/api/analyze", data={"job_text": JD_ML}).status_code == 422
     assert client.post("/api/analyze", data={"job_text": "short", "resume_text": RESUME_STRONG}).status_code == 422
-    big = {"resume_file": ("cv.pdf", b"%PDF-" + b"0" * 2_100_000, "application/pdf")}
+    big = {"resume_file": ("cv.pdf", b"%PDF-" + b"0" * 10_100_000, "application/pdf")}
     assert client.post("/api/analyze", data={"job_text": JD_ML}, files=big).status_code == 413
     exe = {"resume_file": ("cv.exe", b"MZ" + b"0" * 100, "application/octet-stream")}
     assert client.post("/api/analyze", data={"job_text": JD_ML}, files=exe).status_code == 415
