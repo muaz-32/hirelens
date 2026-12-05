@@ -9,6 +9,16 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HIRELENS_MODEL_DIR: ${{ github.workspace }}/.models
+    # Production stores batches and usage counts in Postgres (Neon); the storage tests run on it too.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: hirelens
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
 
@@ -31,6 +41,11 @@ jobs:
 
       - name: Unit tests (offline, mock LLM)
         run: pytest -q
+
+      - name: Storage, batch and analytics tests on Postgres
+        env:
+          HIRELENS_TEST_DB_URL: postgresql://postgres:test@localhost:5432/hirelens
+        run: pytest -q tests/test_batch.py tests/test_analytics.py tests/test_web.py tests/test_api.py
 
       - name: Dataset is reproducible
         run: |

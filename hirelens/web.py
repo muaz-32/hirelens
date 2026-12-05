@@ -133,10 +133,12 @@ PAGES: list[Page] = [
     Page("/privacy", "privacy.html", "privacy",
          "Privacy and data · HireLens",
          "What HireLens stores, for how long, and who else sees the text: batches are deleted after 7 days, "
-         "single checks are never stored, and there are no analytics scripts.",
+         "single checks are never stored, and visits are counted without cookies or third-party scripts.",
          priority="0.3"),
     Page("/batch", "batch.html", "batch",
          "Batch · HireLens", "A HireLens screening batch.", index=False, nav="home"),
+    Page("/admin", "admin.html", "admin",
+         "Usage · HireLens", "Private usage dashboard.", index=False),
 ]
 BY_PATH = {p.path: p for p in PAGES}
 NOT_FOUND = Page("/404", "not_found.html", "404", "Page not found · HireLens", "There's nothing at this address.", index=False)
@@ -280,6 +282,7 @@ def make_web_router() -> APIRouter:
             "Allow: /\n"
             "Disallow: /api/\n"
             "Disallow: /batch\n"
+            "Disallow: /admin\n"
             "\n"
             f"Sitemap: {site_url()}/sitemap.xml\n"
         )

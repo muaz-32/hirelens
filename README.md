@@ -87,6 +87,8 @@ Batch reviews use Groq only. Gemini's free tier lets Google use the content it r
 
 State lives in Postgres (a free [Neon](https://neon.com) database in production; SQLite locally) via plain SQL in [`store.py`](hirelens/store.py), so a batch survives restarts and the free instance going to sleep: work resumes when it wakes. Nothing polls the database on a timer, so Neon's free compute can suspend when the site is idle. Batches are deleted 7 days after creation. A batch has no owner account: its id is a 128-bit random token, and the link is the key.
 
+A private dashboard at `/admin` (behind `HIRELENS_ADMIN_TOKEN`) charts daily visitors, page views, new users, resumes checked and batches, with top pages and referrers, a table view and CSV export. Visits are counted by a first-party beacon with no cookies: unique visitors come from a hash of IP and browser with a salt that changes daily, so nobody can be followed across days, and Do Not Track, Global Privacy Control, bots and automated browsers are skipped ([`analytics.py`](hirelens/analytics.py)).
+
 Public usage numbers on the home page (resumes screened, batches, distinct users, injections caught) come from per-day counters and a salted hash of a random id each browser makes up. No names, emails or IPs.
 
 ### Why the injection can't move the score
@@ -189,6 +191,7 @@ docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
 | `HIRELENS_BATCH_MAX` | 100 | Resumes per batch. |
 | `HIRELENS_LANE_TPM` | 7000 | Tokens per minute a review lane allows itself (Groq free tier: 8K). |
 | `HIRELENS_BATCH_PER_DAY` / `HIRELENS_UPLOAD_PER_DAY` | 40 / 2000 | Per-IP limits on new batches and uploads. |
+| `HIRELENS_ADMIN_TOKEN` | unset | Turns on the private usage dashboard at `/admin` (16+ characters). Unset: the dashboard's API is off. |
 | `HIRELENS_STATS_SALT` | `hirelens` | Salt for the hash of anonymous browser ids. Set a random value in production. |
 | `HIRELENS_PUBLIC_URL` | `https://hirelens-0pt5.onrender.com` | Canonical origin used in canonical links, Open Graph tags, the sitemap and `llms.txt`. Set it when moving to a custom domain. |
 | `HIRELENS_WORKER` | `1` | `0` turns off the background batch worker (tests drive it by hand). |
@@ -212,12 +215,13 @@ hirelens/
   batch.py              batch funnel: local screen, review lanes, worker threads
   batch_api.py          batch HTTP API
   store.py              Postgres / SQLite storage, retention, anonymous usage counters
+  analytics.py          visit beacon endpoint, private stats API
   web.py                server-rendered pages, robots.txt, sitemap.xml, llms.txt, JSON-LD
   templates/            page layout and page bodies (readable without JavaScript)
   app.py                FastAPI app, rate limits, upload limits
 static/                 scripts that mount the interactive parts (vanilla JS modules, no build step), styles, fonts, icons
 evals/                  dataset builder, tuner, runner, data, results
-tests/                  74 offline tests
+tests/                  79 offline tests
 ```
 
 ## Limitations

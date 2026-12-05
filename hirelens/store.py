@@ -83,6 +83,32 @@ SCHEMA = [
         active_days INTEGER NOT NULL DEFAULT 1,
         batches INTEGER NOT NULL DEFAULT 0
     )""",
+    # Visits. Unique visitors are counted per day from a salted hash of IP and browser, with a
+    # random salt that is replaced every day (and the day's hashes deleted), so a visitor can't
+    # be followed across days and nothing is stored on their device.
+    """CREATE TABLE IF NOT EXISTS traffic_daily (
+        day TEXT PRIMARY KEY,
+        pageviews INTEGER NOT NULL DEFAULT 0,
+        visitors INTEGER NOT NULL DEFAULT 0
+    )""",
+    """CREATE TABLE IF NOT EXISTS page_daily (
+        day TEXT NOT NULL,
+        path TEXT NOT NULL,
+        views INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, path)
+    )""",
+    """CREATE TABLE IF NOT EXISTS referrer_daily (
+        day TEXT NOT NULL,
+        source TEXT NOT NULL,
+        visits INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, source)
+    )""",
+    """CREATE TABLE IF NOT EXISTS visitor_today (
+        day TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        PRIMARY KEY (day, hash)
+    )""",
+    "CREATE TABLE IF NOT EXISTS daily_salt (day TEXT PRIMARY KEY, salt TEXT NOT NULL)",
 ]
 
 # Candidate states. Screening is local (no LLM); review is the full pipeline with the LLM.
@@ -341,6 +367,93 @@ class Store:
         out["active_this_week"] = int(users.active_week) if users else 0
         return out
 
+
+    # -- visits -----------------------------------------------------------------------------
+    def _salt(self) -> str:
+        day = today()
+        cached = getattr(self, "_salt_cache", None)
+        if cached and cached[0] == day:
+            return cached[1]
+        with self.engine.begin() as c:
+            c.execute(text("DELETE FROM daily_salt WHERE day < :d"), {"d": day})
+            c.execute(text("DELETE FROM visitor_today WHERE day < :d"), {"d": day})
+            c.execute(text("INSERT INTO daily_salt (day, salt) VALUES (:d, :s) ON CONFLICT (day) DO NOTHING"), {"d": day, "s": secrets.token_hex(16)})
+            salt = c.execute(text("SELECT salt FROM daily_salt WHERE day = :d"), {"d": day}).scalar_one()
+        self._salt_cache = (day, salt)
+        return salt
+
+    def record_visit(self, path: str, source: str | None, ip: str, user_agent: str) -> bool:
+        """Count a page view; returns True if it was this visitor's first view today."""
+        self.init()
+        day = today()
+        visitor = hashlib.sha256(f"{self._salt()}|{ip}|{user_agent}".encode()).hexdigest()[:32]
+        with self.engine.begin() as c:
+            new = c.execute(
+                text("INSERT INTO visitor_today (day, hash) VALUES (:d, :h) ON CONFLICT (day, hash) DO NOTHING"), {"d": day, "h": visitor}
+            ).rowcount == 1
+            c.execute(
+                text(
+                    "INSERT INTO traffic_daily (day, pageviews, visitors) VALUES (:d, 1, :v) "
+                    "ON CONFLICT (day) DO UPDATE SET pageviews = traffic_daily.pageviews + 1, visitors = traffic_daily.visitors + :v"
+                ),
+                {"d": day, "v": int(new)},
+            )
+            c.execute(
+                text("INSERT INTO page_daily (day, path, views) VALUES (:d, :p, 1) ON CONFLICT (day, path) DO UPDATE SET views = page_daily.views + 1"),
+                {"d": day, "p": path},
+            )
+            if source:
+                c.execute(
+                    text(
+                        "INSERT INTO referrer_daily (day, source, visits) VALUES (:d, :s, 1) "
+                        "ON CONFLICT (day, source) DO UPDATE SET visits = referrer_daily.visits + 1"
+                    ),
+                    {"d": day, "s": source},
+                )
+        return new
+
+    def admin_stats(self, days: int) -> dict[str, Any]:
+        """Daily series for the last 2*days days (so the page can compare with the previous period),
+        top pages and referrers for the last `days`, and all-time totals."""
+        import datetime as _dt
+
+        end = _dt.datetime.now(_dt.UTC).date()
+        span = [end - _dt.timedelta(days=i) for i in range(2 * days - 1, -1, -1)]
+        first, recent_from = span[0].isoformat(), span[-days].isoformat()
+        rows: dict[str, dict[str, int]] = {d.isoformat(): {} for d in span}
+        for r in self._rows("SELECT * FROM daily_stats WHERE day >= :f", f=first):
+            if r.day in rows:
+                rows[r.day].update({k: int(getattr(r, k) or 0) for k in COUNTERS})
+        for r in self._rows("SELECT * FROM traffic_daily WHERE day >= :f", f=first):
+            if r.day in rows:
+                rows[r.day].update(pageviews=int(r.pageviews), visitors=int(r.visitors))
+        start_epoch = int(_dt.datetime.combine(span[0], _dt.time(), tzinfo=_dt.UTC).timestamp())
+        for r in self._rows("SELECT first_seen FROM clients WHERE first_seen >= :s", s=start_epoch):
+            day = _dt.datetime.fromtimestamp(int(r.first_seen), _dt.UTC).date().isoformat()
+            if day in rows:
+                rows[day]["new_users"] = rows[day].get("new_users", 0) + 1
+        keys = ("visitors", "pageviews", *COUNTERS, "new_users")
+        series = [{"day": d, **{k: v.get(k, 0) for k in keys}} for d, v in rows.items()]
+        pages = self._rows(
+            "SELECT path, SUM(views) AS n FROM page_daily WHERE day >= :f GROUP BY path ORDER BY n DESC LIMIT 12", f=recent_from
+        )
+        refs = self._rows(
+            "SELECT source, SUM(visits) AS n FROM referrer_daily WHERE day >= :f GROUP BY source ORDER BY n DESC LIMIT 12", f=recent_from
+        )
+        live = self._one(
+            "SELECT (SELECT COUNT(*) FROM batches WHERE expires_at > :t) AS batches_stored, "
+            "(SELECT COUNT(*) FROM candidates WHERE status IN ('review_queued', 'reviewing')) AS reviews_queued",
+            t=now(),
+        )
+        return {
+            "days": days,
+            "series": series,
+            "pages": [{"path": r.path, "views": int(r.n)} for r in pages],
+            "referrers": [{"source": r.source, "visits": int(r.n)} for r in refs],
+            "totals": self.stats(),
+            "now": {"batches_stored": int(live.batches_stored), "reviews_queued": int(live.reviews_queued)} if live else {},
+            "storage": self.kind,
+        }
 
 # Everything but the heavy text columns (the parsed resume and the full report).
 _LIGHT = (

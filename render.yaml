@@ -21,3 +21,6 @@ services:
       # Any long random string; salts the hash of anonymous browser ids in the usage counts.
       - key: HIRELENS_STATS_SALT
         generateValue: true
+      # Token for the private usage dashboard at /admin (copy it from Render's Environment tab).
+      - key: HIRELENS_ADMIN_TOKEN
+        generateValue: true

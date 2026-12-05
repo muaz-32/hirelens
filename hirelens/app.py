@@ -14,6 +14,7 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
@@ -23,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from .batch import BatchWorker
 from .batch_api import _safe, make_router
 from . import web
+from .analytics import make_analytics_router
 from .config import get_settings
 from .documents import DocumentError
 from .extraction import ExtractionError
@@ -235,6 +237,7 @@ def _count_single(client_id: str | None) -> None:
 
 
 app.include_router(make_router(store, worker, settings, _client_ip))
+app.include_router(make_analytics_router(store, _client_ip, lambda: (urlsplit(web.site_url()).hostname or "").lower()))
 
 
 @app.exception_handler(HTTPException)

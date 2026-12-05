@@ -37,7 +37,13 @@
 
     <section>
       <h2>Usage numbers</h2>
-      <p>The home page shows counts of batches, resumes screened and distinct users. To count users, your browser makes up a random id and sends it with batch and analysis requests; the server stores only a salted hash of it, with the first and last day it was seen. No names, email addresses or IP addresses are stored. There are no analytics scripts or third-party cookies.</p>
+      <p>HireLens counts visits and usage so its author can see whether people find it useful. There are no cookies, no third-party analytics scripts and no ads.</p>
+      <ul class="plain-list">
+        <li><strong>Visits.</strong> When a page loads, it tells the server which page it was and which site linked to it (just the site name, such as linkedin.com). To count unique visitors, the server combines your IP address and browser name with a random value that changes every day, and keeps only a scrambled code made from them. The day's codes and random value are deleted the next day, so the same person on two days can't be linked, and your IP address itself is never stored. Only daily totals are kept.</li>
+        <li><strong>Not counted:</strong> visits from browsers that send Do Not Track or Global Privacy Control, automated browsers, and known bots.</li>
+        <li><strong>Usage.</strong> To count how many people ran a check or a batch, and how many came back on another day, your browser makes up a random id and sends it with those requests. The server stores only a salted hash of it, with the first and last day it was seen.</li>
+        <li>No names, email addresses or IP addresses are stored.</li>
+      </ul>
     </section>
 
     <section>
