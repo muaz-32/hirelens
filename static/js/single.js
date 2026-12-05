@@ -105,18 +105,13 @@ function build(root) {
     submit(api("/api/analyze", { method: "POST", body: fd }));
   });
 
+  // The page heading is server-rendered; the cases, form and report are mounted here.
   root.replaceChildren(
-    el("div", { class: "container page" },
-      el("header", { class: "page-head" },
-        el("div", {},
-          el("p", { class: "kicker" }, "One resume, full report"),
-          el("h1", {}, "Single resume"),
-          el("p", { class: "lead" }, "Check one resume against one job, with the full report: score, evidence, the injection check and what an undefended screener would have said. Nothing is stored."))),
-      el("section", { "aria-labelledby": "cases-title" },
-        el("h2", { class: "section-label", id: "cases-title" }, "Prepared cases"),
-        el("div", { class: "cases", id: "cases" })),
-      form,
-      results));
+    el("section", { "aria-labelledby": "cases-title" },
+      el("h2", { class: "section-label", id: "cases-title" }, "Prepared cases"),
+      el("div", { class: "cases", id: "cases" })),
+    form,
+    results);
   window.__single = { select, tabFile, tabText, setFile, job, resume, fileName };
   loadSamples();
 }
@@ -125,10 +120,7 @@ function markCase(id) {
   for (const b of document.querySelectorAll(".case")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
 }
 function setUrlSample(id) {
-  const url = new URL(location.href);
-  url.search = "";
-  url.hash = id ? `#/single?sample=${id}` : "#/single";
-  history.replaceState(null, "", url);
+  history.replaceState(null, "", id ? `/single?sample=${encodeURIComponent(id)}` : "/single");
 }
 
 function runSample(s) {

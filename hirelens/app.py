@@ -16,12 +16,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from .batch import BatchWorker
 from .batch_api import _safe, make_router
+from . import web
 from .config import get_settings
 from .documents import DocumentError
 from .extraction import ExtractionError
@@ -87,6 +88,8 @@ async def security_headers(request: Request, call_next):  # noqa: ANN001, ANN201
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    if request.url.path.startswith("/api/"):
+        response.headers["X-Robots-Tag"] = "noindex"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; frame-ancestors *"
     )
@@ -239,14 +242,7 @@ async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
     return JSONResponse({"error": exc.detail}, status_code=exc.status_code, headers=exc.headers)
 
 
-@app.get("/")
-def index() -> FileResponse:
-    return FileResponse(STATIC / "index.html")
-
-
-@app.get("/privacy")
-def privacy() -> FileResponse:
-    return FileResponse(STATIC / "privacy.html")
+web.install(app)
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

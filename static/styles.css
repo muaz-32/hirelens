@@ -492,6 +492,34 @@ dialog.confirm form { margin-top: 20px; }
 .footer-inner { display: flex; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .footer a { color: var(--text-2); }
 
+/* ---------- server-rendered pages: mounts, FAQ, article ---------- */
+#home-app, #single-app { display: grid; gap: 28px; }
+#home-app:empty, #single-app:empty { display: none; }
+.faq { display: grid; gap: 0; }
+.faq .section-head { margin-bottom: 8px; }
+.faq-item { border-top: 1px solid var(--border); }
+.faq-item:last-child { border-bottom: 1px solid var(--border); }
+.faq-item > summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 2px; cursor: pointer; list-style: none; font: 600 1.02rem var(--display); letter-spacing: -0.01em; }
+.faq-item > summary::-webkit-details-marker { display: none; }
+.faq-item > summary::after { content: "+"; font: 500 1.1rem var(--mono); color: var(--muted); flex: none; }
+.faq-item[open] > summary::after { content: "–"; }
+.faq-item > summary:hover { color: var(--text); background: linear-gradient(transparent 62%, var(--hl-soft) 62%); }
+.faq-item > p { padding: 0 2px 18px; color: var(--text-2); max-width: 75ch; }
+.article { max-width: 860px; }
+.article .page-head h1 { font-size: clamp(1.9rem, 1.3rem + 2vw, 2.8rem); max-width: 22ch; }
+.article section { scroll-margin-top: 76px; }
+.toc { border: 1px solid var(--border); border-left: 3px solid var(--hl); border-radius: var(--radius-sm); background: var(--surface); padding: 14px 18px; display: grid; gap: 6px; }
+.toc ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; font-size: 0.92rem; }
+.toc a { text-decoration-color: transparent; }
+.toc a:hover { text-decoration-color: var(--hl); }
+.tech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.tech-grid .card { padding: 16px 18px; display: grid; gap: 6px; align-content: start; }
+.tech-grid h3 { font-size: 0.98rem; }
+.tech-grid p { font-size: 0.875rem; }
+.plain-list.numbered { list-style: decimal; }
+.plain-list.numbered li::marker { font: 500 0.85rem var(--mono); }
+.prose-page section > p, .prose-page section > ul, .prose-page section > ol { font-size: 1rem; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 960px) {
   .hero-inner { grid-template-columns: 1fr; gap: 36px; }

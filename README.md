@@ -190,6 +190,7 @@ docker build -t hirelens . && docker run -p 7860:7860 -e GROQ_API_KEY hirelens
 | `HIRELENS_LANE_TPM` | 7000 | Tokens per minute a review lane allows itself (Groq free tier: 8K). |
 | `HIRELENS_BATCH_PER_DAY` / `HIRELENS_UPLOAD_PER_DAY` | 40 / 2000 | Per-IP limits on new batches and uploads. |
 | `HIRELENS_STATS_SALT` | `hirelens` | Salt for the hash of anonymous browser ids. Set a random value in production. |
+| `HIRELENS_PUBLIC_URL` | `https://hirelens-0pt5.onrender.com` | Canonical origin used in canonical links, Open Graph tags, the sitemap and `llms.txt`. Set it when moving to a custom domain. |
 | `HIRELENS_WORKER` | `1` | `0` turns off the background batch worker (tests drive it by hand). |
 | `HIRELENS_EMBED_THREADS` | 1 | ONNX threads for embeddings. Keep 1 on CPU-limited hosts (Render free: 0.1 CPU), where more threads are much slower; more helps a little on a dedicated machine. |
 
@@ -211,10 +212,12 @@ hirelens/
   batch.py              batch funnel: local screen, review lanes, worker threads
   batch_api.py          batch HTTP API
   store.py              Postgres / SQLite storage, retention, anonymous usage counters
+  web.py                server-rendered pages, robots.txt, sitemap.xml, llms.txt, JSON-LD
+  templates/            page layout and page bodies (readable without JavaScript)
   app.py                FastAPI app, rate limits, upload limits
-static/                 the UI: vanilla JS modules, no build step, light/dark, mobile
+static/                 scripts that mount the interactive parts (vanilla JS modules, no build step), styles, fonts, icons
 evals/                  dataset builder, tuner, runner, data, results
-tests/                  63 offline tests
+tests/                  74 offline tests
 ```
 
 ## Limitations

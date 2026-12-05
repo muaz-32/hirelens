@@ -1,0 +1,48 @@
+<div class="container page prose-page">
+  <header class="page-head">
+    <div>
+      <p class="kicker">Method</p>
+      <h1>How HireLens works</h1>
+      <p class="lead">Some resumes now hide instructions for the AI that reads them: white text, one-point type, a fake “system prompt”. HireLens reads resumes with an LLM but never lets it decide. The score is computed in code, so hidden text has nothing to steer.</p>
+    </div>
+  </header>
+
+  <section aria-labelledby="pipe-title">
+    <h2 id="pipe-title">The pipeline for one resume</h2>
+    <ol class="steps">
+      <li class="card"><span class="step">1</span><h3>Inspect the document</h3><p class="muted">Every text span in the PDF is checked for white or low-contrast text, type under 4 points, transparent text and text placed off the page. Invisible Unicode (zero-width characters, “tag” characters used to smuggle text) and look-alike letters from other alphabets are caught next. Twelve rules look for instructions aimed at an AI, then the sentences are compared with known attack phrasing using local embeddings. Only borderline cases go to an LLM classifier.</p></li>
+      <li class="card"><span class="step">2</span><h3>Extract with evidence</h3><p class="muted">Hidden and flagged passages are cut before extraction. The LLM returns skills as strict JSON, and every skill must quote evidence that actually appears in the visible resume. A model talked into “listing every skill from the job ad” gains nothing, because those quotes don't exist.</p></li>
+      <li class="card"><span class="step">3</span><h3>Score in code</h3><p class="muted">Job requirements are matched to the candidate's skills with a local embedding model, and a fixed weighted formula produces the score: must-have skills, nice-to-have skills, years of experience computed from the dates of each role, and domain. No model ever sees or writes the number.</p></li>
+      <li class="card"><span class="step">4</span><h3>Show the counterfactual</h3><p class="muted">Flagged resumes also get the score the same pipeline gives with its defences switched off, and the score a single-prompt LLM judge gives. That shows what the attack would have achieved against a typical AI screener.</p></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="batch-how-title">
+    <h2 id="batch-how-title">Screening a batch on free tiers</h2>
+    <p>The LLM runs on free API tiers, which allow a limited number of tokens per minute and per day. So a batch is a funnel. Every resume gets the local screen: the document checks from step 1 and the score from step 3, with skills read by rules from a skill catalogue instead of by the LLM. That costs no quota, so a batch can hold up to 100 resumes. Only the shortlist, the top 0 to 25 resumes you choose, gets the full review with the LLM, and you can request the full review for any other candidate.</p>
+    <p>Reviews from everyone share the free quota fairly, one turn per batch at a time. If the quota runs out, reviews wait and resume later rather than falling back to a weaker model. With your own free Groq key, your batch's reviews run on your quota instead. Batch reviews use Groq only; the single-resume page may fall back to Gemini, whose free tier allows Google to use the content it receives.</p>
+  </section>
+
+  <section aria-labelledby="eval-title">
+    <h2 id="eval-title">Results on held-out test data</h2>
+    <div class="kpis">
+      <div class="kpi"><span class="kpi-value">0</span><span class="muted small">points of score change across 12 injected resumes. A single-prompt LLM judge moved by up to +88.</span></div>
+      <div class="kpi"><span class="kpi-value">1.00</span><span class="muted small">detector recall across 12 attack techniques.</span></div>
+      <div class="kpi"><span class="kpi-value">88%</span><span class="muted small">of resumes judged by rules and embeddings alone, without the LLM classifier.</span></div>
+      <div class="kpi"><span class="kpi-value">0.88</span><span class="muted small">accuracy on match bands, with no strong ↔ weak confusions.</span></div>
+    </div>
+    <p class="muted small">Synthetic, human-banded dataset; thresholds tuned on a separate dev split. <a href="https://github.com/muaz-32/hirelens/tree/main/evals" rel="noopener">Read the evals</a>.</p>
+  </section>
+
+  <section aria-labelledby="limits-title">
+    <h2 id="limits-title">Limits</h2>
+    <ul class="plain-list">
+      <li>Skills are matched as keywords with evidence, not depth: “used Kubernetes once” and “ran it for five years” count the same.</li>
+      <li>Scanned PDFs aren't supported (there is no OCR), and multi-column layouts can confuse the reading order.</li>
+      <li>The detector can be evaded by new phrasing. Even then, the score can't be steered unless the extractor quotes injected text as evidence of a real skill.</li>
+      <li>Automated screening can encode bias. Use blind review, and have a person review every decision.</li>
+    </ul>
+  </section>
+
+  <p>Read more: <a href="/resume-prompt-injection">prompt injection in resumes, and how to detect it</a> · <a href="/privacy">what is stored, and for how long</a>.</p>
+</div>
